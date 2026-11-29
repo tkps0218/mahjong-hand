@@ -22,10 +22,9 @@
   .opts select, .opts input[type=number] { font-size: 14px; padding: 4px 6px; }
   .preview-wrap { margin-top: 10px; }
   #preview { overflow-x: auto; padding: 4px 0; min-height: 40px; }
-  #preview.example { opacity: 0.45; }
   .example-label { font-size: 12px; color: #9aa29c; margin-bottom: 2px; }
   button:disabled { opacity: 0.45; cursor: default; }
-  #preview svg { display: block; max-width: 100%; height: auto; }
+  #preview svg { display: block; max-width: none; height: auto; }
   .checker { background-image: linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%); background-size: 16px 16px; background-position: 0 0,0 8px,8px -8px,-8px 0; }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   button { font-size: 14px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
@@ -546,7 +545,9 @@ function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true 
   const pxW = Math.ceil(vbW * scale), pxH = Math.ceil(vbH * scale);
   const bgRect = bg === 'none' ? '' : `<rect width="${vbW}" height="${vbH}" fill="${bg === 'felt' ? '#2f6b45' : bg}"/>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pxW}" height="${pxH}" viewBox="0 0 ${vbW} ${vbH}">${bgRect}<g transform="translate(${pad} ${pad})">${g}</g></svg>`;
-  return { svg, width: pxW, height: pxH };
+  // count: 牌の枚数（手牌 + ツモ + 副露。加槓・暗槓は4枚と数える）/ vbW: 牌の座標系での全体の幅
+  const count = hand.length + (draw ? draw.length : 0) + calls.reduce((n, g) => n + g.reduce((m, t) => m + t.codes.length, 0), 0);
+  return { svg, width: pxW, height: pxH, vbW, count };
 }
 
 
@@ -565,6 +566,16 @@ function options() {
   };
 }
 
+// 画面上の牌の大きさは、枚数に関係なく固定する。
+// 18枚（4つ槓をした最も横に長い形）がちょうど枠に収まる大きさを基準に、全体の幅を割合で決める。
+const MAX_TILES = 18;
+const FULL_WIDTH = 6400; // 18枚の牌姿の最大幅（牌1枚の幅 300 の座標系）
+function showPreview(r) {
+  $('preview').innerHTML = r.svg;
+  const svg = $('preview').querySelector('svg');
+  svg.style.width = `${(r.vbW / FULL_WIDTH) * 100}%`;
+}
+
 function render() {
   const text = input.value.trim();
   $('msg').textContent = '';
@@ -574,12 +585,14 @@ function render() {
   for (const id of ['savePng', 'copyPng', 'saveSvg']) $(id).disabled = empty;
   if (empty) {
     // 入力が空のときは、例の牌姿を薄く表示する（保存はできない）
-    $('preview').innerHTML = handSVG(EXAMPLE, options()).svg;
+    showPreview(handSVG(EXAMPLE, options()));
     $('err').textContent = ''; current = null; return;
   }
   try {
-    current = handSVG(text, options());
-    $('preview').innerHTML = current.svg;
+    const r = handSVG(text, options());
+    if (r.count > MAX_TILES) throw new Error(`牌は ${MAX_TILES} 枚までです（いま ${r.count} 枚）`);
+    current = r;
+    showPreview(r);
     $('preview').classList.toggle('checker', options().bg === 'none');
     $('err').textContent = '';
   } catch (e) {
