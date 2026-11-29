@@ -38,8 +38,8 @@
   button:hover { filter: brightness(0.96); }
   .msg { font-size: 13px; color: var(--muted); margin-left: 4px; align-self: center; }
   .palette { display: flex; flex-direction: column; gap: 6px; }
-  /* 牌ボタンは種類ごとに必ず1列。ラベル + 10枚分の列で、画面幅に合わせて牌が縮む（PC では最大 40px） */
-  .row { display: grid; grid-template-columns: 40px repeat(10, minmax(0, 1fr)); gap: 4px; align-items: center; width: 100%; max-width: 480px; }
+  /* 牌ボタンは種類ごとに必ず1列。ラベル + 9枚分の列で、画面幅に合わせて牌が縮む（PC では最大 40px） */
+  .row { display: grid; grid-template-columns: 40px repeat(9, minmax(0, 1fr)); gap: 4px; align-items: center; width: 100%; max-width: 440px; }
   .row .lbl { font-size: 12px; color: var(--muted); white-space: nowrap; }
   /* iPhone の Safari 対策: ボタンの標準の見た目を消し、牌の縦横比（3:4）を固定する */
   .tile-btn { -webkit-appearance: none; appearance: none; display: block; margin: 0; padding: 0; border: none; border-radius: 0; background: none; width: 100%; min-width: 0; line-height: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -48,7 +48,7 @@
   @media (max-width: 520px) {
     main { padding: 14px 8px 40px; }
     .card { padding: 12px 10px; }
-    .row { grid-template-columns: 30px repeat(10, minmax(0, 1fr)); gap: 3px; }
+    .row { grid-template-columns: 30px repeat(9, minmax(0, 1fr)); gap: 3px; }
     .row .lbl { font-size: 11px; }
   }
   .colors { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 13px; }
@@ -87,9 +87,9 @@
       <div id="preview"></div>
     </div>
     <div class="btns">
-      <button class="primary" id="savePng">PNG で保存</button>
+      <button class="primary" id="savePhoto">写真に保存</button>
+      <button id="savePng">PNG で保存</button>
       <button id="copyPng">画像をコピー</button>
-      <button id="saveSvg">SVG で保存</button>
       <span class="msg" id="msg"></span>
     </div>
     <div class="info-opts">
@@ -104,7 +104,6 @@
       </div>
     </div>
     <div class="opts">
-      <label>牌の高さ <input id="height" type="number" min="30" max="600" step="10" value="50"> px</label>
       <label>背景
         <select id="bg">
           <option value="felt">卓の緑</option>
@@ -126,7 +125,7 @@
     <div class="opts">
       <label>画像サイズ 横 <input id="outW" type="number" min="50" max="4000" step="10" class="num-wide" placeholder="自動"> px</label>
       <label>縦 <input id="outH" type="number" min="50" max="4000" step="10" class="num-wide" placeholder="自動"> px</label>
-      <span class="hint">空欄なら自動（牌の高さで決まる）。両方入れると余白を足してその大きさに合わせます</span>
+      <span class="hint">空欄なら自動。片方だけなら縦横比を保って、両方入れると余白を足してその大きさに合わせます</span>
     </div>
   </section>
 
@@ -723,9 +722,9 @@ function headerSVG(info = {}, { back = 'yellow', bg = 'felt' } = {}) {
   }
   if (!wall && !lines.length) return null;
 
-  const size = H * 0.3, color = textColor(bg);
+  const size = H * 0.45, color = textColor(bg); // 文字の大きさ（牌の高さの 45%。2026-11-29 に 1.5 倍へ）
   const tx = wall ? wallW + W * 0.5 : 0;
-  const ys = lines.length === 1 ? [H * 0.62] : [H * 0.42, H * 0.86];
+  const ys = lines.length === 1 ? [H * 0.66] : [H * 0.44, H * 0.98];
   const text = lines.map((t, i) =>
     `<text x="${tx}" y="${ys[i]}" font-family="${TEXT_FONT}" font-size="${size}" font-weight="500" fill="${color}">${escapeXml(t)}</text>`).join('');
   const w = tx + Math.max(0, ...lines.map((t) => textWidth(t, size)));
@@ -742,7 +741,7 @@ let current = null; // { svg, width, height }
 function options() {
   const bgSel = $('bg').value;
   return {
-    height: Math.max(30, Math.min(600, Number($('height').value) || 50)),
+    height: 50, // 画像サイズが自動のときの牌の高さ（保存する PNG はこの2倍 = 100px）
     bg: bgSel === 'custom' ? $('bgColor').value : bgSel,
     back: $('back').value,
     info: { dora: $('dora').value, round: $('round').value, roundNo: $('roundNo').value, seat: $('seat').value, turn: $('turn').value, points: $('points').value },
@@ -752,7 +751,7 @@ function options() {
 }
 // 情報欄・画像サイズ・背景などの設定は、次に開いたときも残す
 const SETTINGS_KEY = 'mahjong-hand-settings';
-const SETTING_IDS = ['height', 'bg', 'bgColor', 'back', 'dora', 'round', 'roundNo', 'seat', 'turn', 'points', 'outW', 'outH'];
+const SETTING_IDS = ['bg', 'bgColor', 'back', 'dora', 'round', 'roundNo', 'seat', 'turn', 'points', 'outW', 'outH'];
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(SETTING_IDS.map((id) => [id, $(id).value])))); } catch { /* 無視 */ } }
 function loadSettings() {
   try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; for (const id of SETTING_IDS) if (v[id] != null) $(id).value = v[id]; } catch { /* 無視 */ }
@@ -776,7 +775,7 @@ function render() {
   const empty = !text;
   $('preview').classList.toggle('example', empty);
   $('exampleLabel').hidden = !empty;
-  for (const id of ['savePng', 'copyPng', 'saveSvg']) $(id).disabled = empty;
+  for (const id of ['savePhoto', 'savePng', 'copyPng']) $(id).disabled = empty;
   if (empty) {
     // 入力が空のときは、例の牌姿を表示する（保存はできない）。情報欄の入力も反映する
     current = null;
@@ -795,6 +794,7 @@ function render() {
     $('err').textContent = 'エラー: ' + e.message;
   }
   drawHistory(); // 表示中の牌姿に合わせて、履歴タブの選択表示を更新
+  preparePng();
 }
 
 function fileBase() {
@@ -821,6 +821,38 @@ function toPngBlob(scale = options().outW || options().outH ? 1 : 2) {
   });
 }
 
+// 「写真に保存」用に、表示中の牌姿の PNG を先に作っておく。
+// iPhone の Safari は、ボタンを押してから時間がたつと共有メニューを開けないため（画像の作成を待たずに開く）
+let pngCache = { svg: null, blob: null };
+function preparePng() {
+  if (!current) return;
+  const svg = current.svg;
+  if (pngCache.svg === svg) return;
+  toPngBlob().then((b) => { if (current && current.svg === svg) pngCache = { svg, blob: b }; }).catch(() => {});
+}
+function sharePhoto(blob) {
+  const file = new File([blob], fileBase() + '.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    // iPhone: 共有メニューの「画像を保存」で写真アプリに保存される
+    navigator.share({ files: [file] })
+      .then(() => { $('msg').textContent = '保存しました（共有メニューで選んだ先）'; })
+      .catch((e) => { if (e.name !== 'AbortError') $('msg').textContent = '共有メニューを開けませんでした。もう一度押してください'; });
+    $('msg').textContent = '共有メニューの「画像を保存」を選ぶと、写真に保存されます';
+  } else {
+    // 共有に対応していないブラウザ: 画像を別のタブで開き、長押しで保存してもらう
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    $('msg').textContent = '別のタブで開いた画像を長押しして、「写真に保存」（または「画像を保存」）を選んでください';
+  }
+}
+$('savePhoto').onclick = async () => {
+  if (!current) return;
+  addHistory(input.value);
+  if (pngCache.svg === current.svg && pngCache.blob) return sharePhoto(pngCache.blob);
+  try { sharePhoto(await toPngBlob()); } catch (e) { $('msg').textContent = e.message; }
+};
+
 function download(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;
@@ -832,12 +864,6 @@ $('savePng').onclick = async () => {
   addHistory(input.value);
   try { download(await toPngBlob(), fileBase() + '.png'); $('msg').textContent = `PNG を保存しました（${current.width * (options().outW || options().outH ? 1 : 2)}×${current.height * (options().outW || options().outH ? 1 : 2)}px）`; }
   catch (e) { $('msg').textContent = e.message; }
-};
-$('saveSvg').onclick = () => {
-  if (!current) return;
-  addHistory(input.value);
-  download(new Blob([current.svg], { type: 'image/svg+xml' }), fileBase() + '.svg');
-  $('msg').textContent = 'SVG を保存しました';
 };
 $('copyPng').onclick = async () => {
   addHistory(input.value);
@@ -917,9 +943,10 @@ function miniTile(code) {
   return `<svg viewBox="0 0 ${TILE_W} ${TILE_H}" width="${TILE_W}" height="${TILE_H}" preserveAspectRatio="xMidYMid meet">${tileInner(code)}</svg>`;
 }
 const ROWS = [
-  ['萬子', 'm', [1, 2, 3, 4, 5, 0, 6, 7, 8, 9]],
-  ['筒子', 'p', [1, 2, 3, 4, 5, 0, 6, 7, 8, 9]],
-  ['索子', 's', [1, 2, 3, 4, 5, 0, 6, 7, 8, 9]],
+  // 赤5のボタンは置かない（特殊色の「赤」を選んでから 5 を押す）
+  ['萬子', 'm', [1, 2, 3, 4, 5, 6, 7, 8, 9]],
+  ['筒子', 'p', [1, 2, 3, 4, 5, 6, 7, 8, 9]],
+  ['索子', 's', [1, 2, 3, 4, 5, 6, 7, 8, 9]],
   ['字牌', 'z', [1, 2, 3, 4, 5, 6, 7]],
 ];
 for (const [label, suit, nums] of ROWS) {
