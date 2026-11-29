@@ -703,6 +703,9 @@ function textWidth(t, size) {
   return [...t].reduce((n, c) => n + (/[ -~]/.test(c) ? 0.56 : 1), 0) * size;
 }
 
+// 王牌（ドラ表示）は手牌より少し小さく描く（手牌の 0.8 倍。2026-11-30 オーナー指示）。情報欄の高さの中で上下中央に置く
+const WALL_SCALE = 0.8;
+
 function headerSVG(info = {}, { back = 'yellow', bg = 'felt' } = {}) {
   const W = TILE_W, H = TILE_H;
   const { dora = '', round = '', roundNo = '', seat = '', turn = '', points = '' } = info || {};
@@ -724,14 +727,14 @@ function headerSVG(info = {}, { back = 'yellow', bg = 'felt' } = {}) {
     if (ind.length > 5) throw new Error('ドラ表示牌は5枚までです');
     for (let i = 0; i < 7; i++) {
       const code = i >= 2 && i < 2 + ind.length ? ind[i - 2] : `back-${back}`;
-      wall += `<g transform="translate(${i * W} 0)">${tileInner(code)}</g>`;
+      wall += `<g transform="translate(${i * W * WALL_SCALE} ${(H * (1 - WALL_SCALE)) / 2}) scale(${WALL_SCALE})">${tileInner(code)}</g>`;
     }
-    wallW = W * 7;
+    wallW = W * 7 * WALL_SCALE;
   }
   if (!wall && !lines.length) return null;
 
   const size = H * 0.45, color = textColor(bg); // 文字の大きさ（牌の高さの 45%。2026-11-29 に 1.5 倍へ）
-  const tx = wall ? wallW + W * 0.5 : 0;
+  const tx = wall ? wallW + W * 0.45 : 0;
   const ys = lines.length === 1 ? [H * 0.66] : [H * 0.44, H * 0.98];
   const text = lines.map((t, i) =>
     `<text x="${tx}" y="${ys[i]}" font-family="${TEXT_FONT}" font-size="${size}" font-weight="500" fill="${color}">${escapeXml(t)}</text>`).join('');
