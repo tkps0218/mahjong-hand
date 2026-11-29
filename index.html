@@ -550,12 +550,12 @@ function sortHand(hand) {
 // ---------- レイアウト ----------
 // sort: true なら手牌を理牌して並べる（既定）。false なら書いた順のまま
 // layout: 副露の並べ方
-//   'auto'  （既定）牌が stackFrom 枚以上なら 'stack'、それ以外は 'row'
+//   'auto'  （既定）副露が2つ以上なら 'stack'（牌が stackFrom 枚以上のとき。既定は枚数に関係なく常に）、それ以外は 'row'
 //   'row'   手牌の右に横1列（最初に鳴いたものが一番右）
 //   'stack' 最初の副露は手牌と同じ段の右端、2つ目以降はその上に積む（右端をそろえる）
 //   'above' 副露をすべて手牌の上の段に積む（最初の副露がいちばん下）。いちばん横幅が狭い
-// stackFrom: 'auto' のとき積み始める枚数（15）。0 にすると積まない
-function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true, stackFrom = 15, layout = 'auto' } = {}) {
+// stackFrom: 'auto' のとき積み始める枚数（既定 1 = 常に積む。2026-11-29 オーナー指示）。0 にすると積まない
+function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true, stackFrom = 1, layout = 'auto' } = {}) {
   const parsed = parseNotation(str);
   const { calls, draw } = parsed;
   const hand = sort ? sortHand(parsed.hand) : parsed.hand;
@@ -646,7 +646,7 @@ function options() {
 }
 
 // 画面上の牌の大きさは、枚数に関係なく固定する（PC 24px / スマホ 22px）。
-// 15枚以上（槓がある形）は、2つ目以降の副露を上に積んで横幅を抑える（hand.mjs の stackFrom）。
+// 副露が2つ以上あるときは、2つ目以降を最初の副露の上に積む（hand.mjs の layout 'auto'）。
 const MAX_TILES = 18;
 // 画面上の牌1枚の幅（px）。PC・タブレットは 24px、スマホ（画面幅 520px 以下）は 22px
 const screenTileW = () => (window.matchMedia('(max-width: 520px)').matches ? 22 : 24);
