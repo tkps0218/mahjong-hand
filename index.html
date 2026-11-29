@@ -30,7 +30,7 @@
   #preview { overflow-x: auto; padding: 4px 0; min-height: 40px; }
   .example-label { font-size: 12px; color: #9aa29c; margin-bottom: 2px; }
   button:disabled { opacity: 0.45; cursor: default; }
-  #preview svg { display: block; max-width: none; height: auto; }
+  #preview svg { display: block; max-width: 100%; height: auto; } /* 枠より広いときだけ縮める（余白を含めてはみ出さないように） */
   .checker { background-image: linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%); background-size: 16px 16px; background-position: 0 0,0 8px,8px -8px,-8px 0; }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   button { font-size: 14px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
@@ -648,15 +648,16 @@ function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true,
   // ---------- 上の情報欄（ドラ表示・局・風・巡目・持ち点） ----------
   const handW = right, handH = -top;
   const header = headerSVG(info, { back, bg });
-  const gap = header ? H * 0.5 : 0;
+  const gap = header ? H * 0.95 : 0; // 情報欄と牌姿の間（参考画像に合わせて牌1枚の高さ程度）
   const contentW = Math.max(handW, header ? header.w : 0);
   const contentH = (header ? header.h + gap : 0) + handH;
   let body = (header ? header.svg : '') + `<g transform="translate(0 ${header ? header.h + gap : 0})">${g}</g>`;
 
   // ---------- 全体の大きさ ----------
-  const pad = 30;
-  let vbW = contentW + pad * 2, vbH = contentH + pad * 2 + 10;
-  let ox = pad, oy = pad;
+  // 余白: 上下は牌1枚の高さ程度、左右は同じ幅（牌の幅の 0.6 倍）。中身は左右・上下とも中央に置く
+  const padX = W * 0.6, padY = H * 0.95;
+  let vbW = contentW + padX * 2, vbH = contentH + padY * 2;
+  let ox = padX, oy = padY;
   let pxW, pxH;
   if (outW > 0 && outH > 0) {
     // 縦横とも指定: 中身を縮小・拡大して収め、足りない方向に余白（背景）を足して中央に置く
@@ -691,8 +692,16 @@ function textColor(bg) {
   return lum < 0.55 ? '#ffffff' : '#1d1d1d';
 }
 const escapeXml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-// 文字列のおおよその幅（全角 = 1字、半角 = 0.58字）
-const textWidth = (t, size) => [...t].reduce((n, c) => n + (/[ -~]/.test(c) ? 0.58 : 1), 0) * size;
+// 文字列の幅。ブラウザでは描画に使う書体で実際に測る。Node では概算（全角 = 1字、半角 = 0.56字）
+let measureCtx = null;
+function textWidth(t, size) {
+  if (typeof document !== 'undefined') {
+    measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
+    measureCtx.font = `500 ${size}px ${TEXT_FONT}`;
+    return measureCtx.measureText(t).width;
+  }
+  return [...t].reduce((n, c) => n + (/[ -~]/.test(c) ? 0.56 : 1), 0) * size;
+}
 
 function headerSVG(info = {}, { back = 'yellow', bg = 'felt' } = {}) {
   const W = TILE_W, H = TILE_H;
