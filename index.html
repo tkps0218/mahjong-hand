@@ -14,6 +14,7 @@
   .lead { color: var(--muted); margin: 0 0 20px; font-size: 14px; overflow-wrap: anywhere; }
   .card { min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
   label.title { display: block; font-weight: 600; font-size: 14px; margin-bottom: 8px; }
+  .title-note { font-weight: 400; font-size: 11px; color: #a3aba5; margin-left: 8px; }
   #notation { width: 100%; font-size: 22px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 8px; font-family: Consolas, "BIZ UDGothic", monospace; }
   #notation:focus { outline: none; border-color: var(--accent); }
   #notation::placeholder { color: #c9cec9; opacity: 1; }
@@ -69,11 +70,11 @@
 <body>
 <main>
   <h1>牌姿メーカー</h1>
-  <p class="lead">表記を入力すると、その通りに牌姿の画像を作ります。例: <code>34青57m4虹5p24銀5金57s東白ツモ東</code></p>
+  <p class="lead">表記を入力すると、その通りに牌姿の画像を作ります。例: <code>7m4虹5p24銀5金57s東白 (4)3青5m ツモ東</code></p>
 
   <section class="card">
-    <label class="title" for="notation">牌姿の表記</label>
-    <input id="notation" type="text" autocomplete="off" spellcheck="false" value="" placeholder="例: 34青57m4虹5p24銀5金57s東白ツモ東">
+    <label class="title" for="notation">牌姿の表記<span class="title-note">【副露した牌は()表記・横になります】</span></label>
+    <input id="notation" type="text" autocomplete="off" spellcheck="false" value="" placeholder="例: 7m4虹5p24銀5金57s東白 (4)3青5m ツモ東">
     <div class="err" id="err"></div>
     <div class="history" id="history" hidden></div>
     <div class="preview-wrap">
@@ -616,7 +617,7 @@ function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true,
 // ---------- 画面の処理 ----------
 const $ = (id) => document.getElementById(id);
 const input = $('notation');
-const EXAMPLE = '34青57m4虹5p24銀5金57s東白ツモ東';
+const EXAMPLE = '7m4虹5p24銀5金57s東白 (4)3青5m ツモ東';
 let current = null; // { svg, width, height }
 
 function options() {
