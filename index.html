@@ -7,6 +7,7 @@
 <style>
   :root { --felt: #2f6b45; --ink: #1d1d1d; --muted: #5f6b63; --line: #d9ded9; --accent: #2f6b45; --bg: #f5f6f3; }
   * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { margin: 0; font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", sans-serif; color: var(--ink); background: var(--bg); }
   main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 48px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
@@ -30,8 +31,10 @@
   /* 牌ボタンは種類ごとに必ず1列。ラベル + 10枚分の列で、画面幅に合わせて牌が縮む（PC では最大 40px） */
   .row { display: grid; grid-template-columns: 40px repeat(10, minmax(0, 40px)); gap: 4px; align-items: center; }
   .row .lbl { font-size: 12px; color: var(--muted); white-space: nowrap; }
-  .tile-btn { padding: 0; border: none; background: none; width: 100%; min-width: 0; }
-  .tile-btn svg { width: 100%; height: auto; display: block; }
+  /* iPhone の Safari 対策: ボタンの標準の見た目を消し、牌の縦横比（3:4）を固定する */
+  .tile-btn { -webkit-appearance: none; appearance: none; display: block; margin: 0; padding: 0; border: none; border-radius: 0; background: none; width: 100%; min-width: 0; line-height: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .tile-btn svg { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; }
+  .row > * { min-width: 0; }
   @media (max-width: 520px) {
     main { padding: 16px 10px 40px; }
     .card { padding: 12px 10px; }
@@ -65,7 +68,7 @@
 
   <section class="card">
     <label class="title" for="notation">牌姿の表記</label>
-    <input id="notation" type="text" autocomplete="off" spellcheck="false" value="234m067p1z (4)35s 5(5)5z ツモ:1z">
+    <input id="notation" type="text" autocomplete="off" spellcheck="false" value="" placeholder="例: 111s456p">
     <div class="err" id="err"></div>
     <div class="history" id="history" hidden></div>
     <div class="opts">
@@ -660,7 +663,8 @@ function insert(s) {
   history.replaceState(null, '', '#' + encodeURIComponent(input.value));
 }
 function miniTile(code) {
-  return `<svg viewBox="0 0 ${TILE_W} ${TILE_H}">${tileInner(code)}</svg>`;
+  // width/height を書いておくと、Safari でも縦横比が崩れない（表示の大きさは CSS で決める）
+  return `<svg viewBox="0 0 ${TILE_W} ${TILE_H}" width="${TILE_W}" height="${TILE_H}" preserveAspectRatio="xMidYMid meet">${tileInner(code)}</svg>`;
 }
 const ROWS = [
   ['萬子', 'm', [1, 2, 3, 4, 5, 0, 6, 7, 8, 9]],
