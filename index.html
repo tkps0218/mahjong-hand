@@ -132,7 +132,8 @@
         <tr><td><code>( )</code></td><td>鳴いた牌（横向き）。位置で鳴き元を表す（左=上家 / 中=対面 / 右=下家）</td><td><code>(4)35s</code> <code>5(5)5z</code> <code>55(5)p</code></td></tr>
         <tr><td><code>(55)</code></td><td>加槓（ポンした横向きの牌の上に1枚重ねる）</td><td><code>(55)55p</code> <code>5(55)5p</code> <code>55(55)p</code></td></tr>
         <tr><td><code>(5)555m</code> など</td><td>大明槓。4枚書き、鳴いた牌を <code>( )</code> で囲む（左=上家 / 中=対面 / 右=下家）</td><td><code>(5)555m</code> <code>5(5)55m</code> <code>555(5)m</code></td></tr>
-        <tr><td>4枚 + <code>槓</code> / <code>[ ]</code></td><td>暗槓（両端が裏向き）</td><td><code>5555m槓</code> <code>[5555m]</code></td></tr>
+        <tr><td><code>[ ]</code></td><td>暗槓（両端が裏向き）</td><td><code>[5555m]</code></td></tr>
+        <tr><td>4枚 + 槓の言葉</td><td>同じ牌を4枚書いた後ろに付ける（漢字・ひらがな・カタカナ）<br>暗槓: <code>槓</code> <code>暗槓</code> <code>あんかん</code> <code>アンカン</code> <code>かん</code> <code>カン</code><br>大明槓（上家から）: <code>大明槓</code> <code>明槓</code> <code>だいみんかん</code> <code>ダイミンカン</code> など<br>加槓（上家からのポンに）: <code>加槓</code> <code>かかん</code> <code>カカン</code><br>対面・下家からは <code>( )</code> の位置で書く</td><td><code>5555m暗槓</code> <code>5555mだいみんかん</code> <code>5555mカカン</code></td></tr>
         <tr><td><code>ツモ:</code> / <code>ロン:</code></td><td>ツモ牌・和了牌（少し離して置く）</td><td><code>ツモ:1z</code></td></tr>
       </table></div>
       <p style="font-size:13px;color:var(--muted)">副露は鳴いた順に左から書きます。画像では最初に鳴いたものが一番右に来ます（実際の卓と同じ）。</p>
@@ -481,16 +482,42 @@ function parseGroup(token) {
   return out;
 }
 
-// 暗槓は「5555m槓」とも書ける（[5555m] と同じ）。色付き牌（青5 など）や字牌の漢字（東東東東槓）も可
+// ---------- 槓の言葉 ----------
+// 4枚書いた後ろに槓の言葉を付けられる（漢字・ひらがな・カタカナ）。
+//   暗槓  : 槓 / 暗槓 / あんかん / アンカン / かん / カン → 両端が裏向き（[5555m] と同じ）
+//   大明槓: 大明槓 / 明槓 / だいみんかん / みんかん / ダイミンカン / ミンカン → 上家から（(5)555m と同じ）
+//   加槓  : 加槓 / かかん / カカン → 上家からのポンに加槓（(55)55m と同じ）
+// 対面・下家からの大明槓・加槓は、今までどおり ( ) の位置で書く（5(5)55m 大明槓 のように言葉を付けてもよい）。
+// 色付き牌（青5 など）や字牌の漢字（東東東東槓）も可。
+const KAN_WORDS = [ // 長い言葉から先に置き換える（「だいみんかん」の中の「かん」を誤読しないため）
+  ['だいみんかん', 'M'], ['ダイミンカン', 'M'], ['大明槓', 'M'], ['みんかん', 'M'], ['ミンカン', 'M'], ['明槓', 'M'],
+  ['あんかん', 'A'], ['アンカン', 'A'], ['暗槓', 'A'],
+  ['かかん', 'K'], ['カカン', 'K'], ['加槓', 'K'],
+  ['槓', 'A'], ['かん', 'A'], ['カン', 'A'],
+];
+const MARK = '\u0001'; // 置き換えの目印（入力には現れない文字）
 const C_ = '[赤青緑黄橙桃紫黒金銀虹]?';
-const ANKAN_NUM = new RegExp(`((?:${C_}\\d){4}[mpsz])槓`, 'gu');
-const ANKAN_HONOR = new RegExp(`((?:${C_}[東南西北白發発中]){4})槓`, 'gu');
+const T_ = `${C_}[0-9]`;                   // 数牌1枚（種類の文字は後ろにまとめて付く）
+const H_ = `${C_}[東南西北白發発中]`;      // 字牌1枚（漢字）
+const KAN_NUM = new RegExp(`(${T_})(${T_})(${T_})(${T_})([mpsz])${MARK}([AMK])`, 'gu');
+const KAN_HONOR = new RegExp(`(${H_})(${H_})(${H_})(${H_})${MARK}([AMK])`, 'gu');
+const KAN_DONE = new RegExp(`([)\\]][^ \\t\\n${MARK}]*)${MARK}[AMK]`, 'gu'); // ( ) や [ ] で書いた後ろの言葉は飾りとして消す
+
+function expandKan(str) {
+  let s = str;
+  for (const [w, k] of KAN_WORDS) s = s.split(w).join(MARK + k);
+  s = s.replace(KAN_DONE, '$1');
+  const make = (k, a, b, c, d, suit) =>
+    k === 'A' ? ` [${a}${b}${c}${d}${suit}] ` : k === 'M' ? ` (${a})${b}${c}${d}${suit} ` : ` (${a}${b})${c}${d}${suit} `;
+  s = s.replace(KAN_NUM, (_, a, b, c, d, suit, k) => make(k, a, b, c, d, suit));
+  s = s.replace(KAN_HONOR, (_, a, b, c, d, k) => make(k, a, b, c, d, ''));
+  if (s.includes(MARK)) throw new Error('槓は「5555m暗槓」「5555m大明槓」「5555m加槓」のように、同じ牌を4枚書いた後ろに付けてください');
+  return s;
+}
 
 function parseNotation(str) {
-  const s = str
-    .replace(ANKAN_NUM, ' [$1] ').replace(ANKAN_HONOR, ' [$1] ')
+  const s = expandKan(str)
     .replace(/(手牌|副露)[:：]/g, ' ').replace(/(ツモ|ロン)[:：]?\s*/g, ' $1:'); // 「ツモ東」「ツモ: 東」どちらも可
-  if (s.includes('槓')) throw new Error('暗槓は「5555m槓」のように、牌を4枚書いた後ろに「槓」を付けてください');
   const hand = [], calls = [];
   let draw = null;
   for (const tok of s.split(/\s+/).filter(Boolean)) {
