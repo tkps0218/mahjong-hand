@@ -70,11 +70,11 @@
 <body>
 <main>
   <h1>牌姿メーカー</h1>
-  <p class="lead">表記を入力すると、その通りに牌姿の画像を作ります。<br>例: <code>7m4虹5p24銀5金57s東白 (4)3青5m ツモ東</code><br>(槓は同一牌の後に暗槓・大明槓(ひらがな・カタカナ可)と記載下さい)</p>
+  <p class="lead">表記を入力すると、その通りに牌姿の画像を作ります。<br>例: <code>4虹5p4銀5金57s東 (4)3青5m6666mアンカン ツモ東</code><br>(槓は同一牌の後に暗槓・大明槓(ひらがな・カタカナ可)と記載下さい)</p>
 
   <section class="card">
     <label class="title" for="notation">牌姿の表記<span class="title-note">【副露した牌は()表記・横になります】</span></label>
-    <input id="notation" type="text" autocomplete="off" spellcheck="false" value="" placeholder="例: 7m4虹5p24銀5金57s東白 (4)3青5m ツモ東">
+    <input id="notation" type="text" autocomplete="off" spellcheck="false" value="" placeholder="例: 4虹5p4銀5金57s東 (4)3青5m6666mアンカン ツモ東">
     <div class="err" id="err"></div>
     <div class="history" id="history" hidden></div>
     <div class="preview-wrap">
@@ -502,8 +502,10 @@ const T_ = `${C_}[0-9]`;                   // 数牌1枚（種類の文字は後
 const H_ = `${C_}[東南西北白發発中]`;      // 字牌1枚（漢字）
 const KAN_NUM = new RegExp(`(${T_})(${T_})(${T_})(${T_})([mpsz])${MARK}([AMK])`, 'gu');
 const KAN_HONOR = new RegExp(`(${H_})(${H_})(${H_})(${H_})${MARK}([AMK])`, 'gu');
-const KAN_DONE = new RegExp(`([)\\]][^ \\t\\n${MARK}]*)${MARK}[AMK]`, 'gu'); // ( ) や [ ] で書いた後ろの言葉は飾りとして消す
-
+// ( ) や [ ] で書いた槓の直後の言葉は飾りとして消す（例: 5(5)55m大明槓）。
+// ) や ] の後ろは「牌の数字（または字牌）+ 種類の文字1つ」までに限る。
+// （「(4)3青5m6666mアンカン」の「アンカン」は 6666m に付く言葉なので、ここでは消さない）
+const KAN_DONE = new RegExp(`([)\\]](?:${T_}|${H_})*[mpsz]?\\]?)${MARK}[AMK]`, 'gu');
 function expandKan(str) {
   let s = str;
   for (const [w, k] of KAN_WORDS) s = s.split(w).join(MARK + k);
@@ -633,7 +635,7 @@ function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true,
 // ---------- 画面の処理 ----------
 const $ = (id) => document.getElementById(id);
 const input = $('notation');
-const EXAMPLE = '7m4虹5p24銀5金57s東白 (4)3青5m ツモ東';
+const EXAMPLE = '4虹5p4銀5金57s東 (4)3青5m6666mアンカン ツモ東';
 let current = null; // { svg, width, height }
 
 function options() {
