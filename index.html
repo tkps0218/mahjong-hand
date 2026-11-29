@@ -27,10 +27,17 @@
   button:hover { filter: brightness(0.96); }
   .msg { font-size: 13px; color: var(--muted); margin-left: 4px; align-self: center; }
   .palette { display: flex; flex-direction: column; gap: 6px; }
-  .row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-  .row .lbl { width: 48px; font-size: 12px; color: var(--muted); }
-  .tile-btn { padding: 0; border: none; background: none; width: 34px; }
-  .tile-btn svg { width: 34px; height: auto; display: block; }
+  /* 牌ボタンは種類ごとに必ず1列。ラベル + 10枚分の列で、画面幅に合わせて牌が縮む（PC では最大 40px） */
+  .row { display: grid; grid-template-columns: 40px repeat(10, minmax(0, 40px)); gap: 4px; align-items: center; }
+  .row .lbl { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .tile-btn { padding: 0; border: none; background: none; width: 100%; min-width: 0; }
+  .tile-btn svg { width: 100%; height: auto; display: block; }
+  @media (max-width: 520px) {
+    main { padding: 16px 10px 40px; }
+    .card { padding: 12px 10px; }
+    .row { grid-template-columns: 30px repeat(10, minmax(0, 1fr)); gap: 3px; }
+    .row .lbl { font-size: 11px; }
+  }
   .colors { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 13px; }
   .colors button { padding: 4px 10px; }
   .colors button.on { outline: 2px solid var(--accent); }
@@ -62,7 +69,7 @@
     <div class="err" id="err"></div>
     <div class="history" id="history" hidden></div>
     <div class="opts">
-      <label>牌の高さ <input id="height" type="number" min="40" max="600" step="10" value="120"> px</label>
+      <label>牌の高さ <input id="height" type="number" min="30" max="600" step="10" value="50"> px</label>
       <label>背景
         <select id="bg">
           <option value="felt">卓の緑</option>
@@ -522,7 +529,7 @@ let current = null; // { svg, width, height }
 function options() {
   const bgSel = $('bg').value;
   return {
-    height: Math.max(40, Math.min(600, Number($('height').value) || 120)),
+    height: Math.max(30, Math.min(600, Number($('height').value) || 50)),
     bg: bgSel === 'custom' ? $('bgColor').value : bgSel,
     back: $('back').value,
   };
@@ -596,7 +603,7 @@ input.addEventListener('input', () => { render(); history.replaceState(null, '',
 // URL の # 以降に表記があれば、それを表示する（例: 牌姿メーカー.html#111s456p）
 function fromHash() {
   const h = decodeURIComponent(location.hash.slice(1));
-  if (h) { input.value = h; render(); }
+  if (h) { input.value = h; caretPos = null; render(); }
 }
 window.addEventListener('hashchange', fromHash);
 ['height', 'bg', 'back', 'bgColor'].forEach((id) => $(id).addEventListener('input', () => {
@@ -625,7 +632,7 @@ function drawHistory() {
   for (const t of list) {
     const tab = document.createElement('span'); tab.className = 'htab' + (t === input.value.trim() ? ' on' : '');
     const b = document.createElement('button'); b.className = 'hmain'; b.textContent = t; b.title = 'この牌姿を開く';
-    b.onclick = () => { input.value = t; render(); history.replaceState(null, '', '#' + encodeURIComponent(t)); drawHistory(); };
+    b.onclick = () => { input.value = t; caretPos = null; render(); history.replaceState(null, '', '#' + encodeURIComponent(t)); drawHistory(); };
     const x = document.createElement('button'); x.className = 'hdel'; x.textContent = '×'; x.title = '履歴から消す';
     x.onclick = () => { saveHistory(loadHistory().filter((v) => v !== t)); drawHistory(); };
     tab.append(b, x); box.appendChild(tab);
@@ -638,12 +645,19 @@ input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout
 
 // 牌のパレット
 let pickColor = null; // 特殊色（漢字）
+// 入力位置: 入力欄を使っているときはカーソル位置、ボタンで足すときは前回足した位置（なければ末尾）
+let caretPos = null;
+input.addEventListener('blur', () => { caretPos = input.selectionStart; });
 function insert(s) {
-  setTimeout(() => history.replaceState(null, '', '#' + encodeURIComponent(input.value)), 0);
-  const el = input, a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? el.value.length;
-  el.value = el.value.slice(0, a) + s + el.value.slice(b);
-  const pos = a + s.length; el.focus(); el.setSelectionRange(pos, pos);
+  const len = input.value.length;
+  let a = document.activeElement === input ? input.selectionStart : (caretPos ?? len);
+  let b = document.activeElement === input ? input.selectionEnd : a;
+  a = Math.min(a, len); b = Math.min(Math.max(a, b), len);
+  input.value = input.value.slice(0, a) + s + input.value.slice(b);
+  caretPos = a + s.length;
+  // フォーカスは移さない（画面が入力欄まで戻らず、スマホのキーボードも出ない）
   render();
+  history.replaceState(null, '', '#' + encodeURIComponent(input.value));
 }
 function miniTile(code) {
   return `<svg viewBox="0 0 ${TILE_W} ${TILE_H}">${tileInner(code)}</svg>`;
@@ -686,10 +700,11 @@ $('space').onclick = () => insert(' ');
 $('tsumo').onclick = () => insert(' ツモ:');
 $('undo').onclick = () => {
   // 末尾の1枚分（色の漢字 + 数字 + 種類、または漢字1文字）を消す
+  caretPos = null;
   input.value = input.value.replace(/(\s*ツモ:\s*|\s+|[赤青緑黄橙桃紫黒金銀虹]?\d[mpsz]|[東南西北白發発中]|.)$/u, '');
   render();
 };
-$('clear').onclick = () => { input.value = ''; render(); input.focus(); };
+$('clear').onclick = () => { input.value = ''; caretPos = null; render(); history.replaceState(null, '', location.pathname + location.search); };
 
 render();
 fromHash();
