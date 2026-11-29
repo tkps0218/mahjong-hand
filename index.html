@@ -19,7 +19,12 @@
   #notation:focus { outline: none; border-color: var(--accent); }
   #notation::placeholder { color: #c9cec9; opacity: 1; }
   .err { color: #b3261e; font-size: 14px; min-height: 20px; margin-top: 6px; }
-  .opts { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 10px; font-size: 14px; }
+  .opts { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-top: 10px; font-size: 14px; }
+  .info-opts { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .sub-title { font-size: 12px; color: var(--muted); }
+  .opts input.num { width: 56px; } .opts input.num-wide { width: 84px; } .opts input.short-text { width: 90px; }
+  .opts input, .opts select { font-size: 14px; padding: 4px 6px; }
+  .hint { font-size: 12px; color: #9aa29c; }
   .opts select, .opts input[type=number] { font-size: 14px; padding: 4px 6px; }
   .preview-wrap { margin-top: 10px; }
   #preview { overflow-x: auto; padding: 4px 0; min-height: 40px; }
@@ -87,6 +92,17 @@
       <button id="saveSvg">SVG で保存</button>
       <span class="msg" id="msg"></span>
     </div>
+    <div class="info-opts">
+      <div class="sub-title">牌姿の上に出す情報（空欄・なしの項目は表示しません）</div>
+      <div class="opts">
+        <label>ドラ表示 <input id="dora" type="text" autocomplete="off" spellcheck="false" placeholder="例: 3p" class="short-text"></label>
+        <label>場風 <select id="round"><option value="">なし</option><option>東</option><option>南</option><option>西</option><option>北</option></select></label>
+        <label>局 <select id="roundNo"><option value="">なし</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+        <label>自風 <select id="seat"><option value="">なし</option><option>東</option><option>南</option><option>西</option><option>北</option></select></label>
+        <label>巡目 <input id="turn" type="number" min="1" max="30" step="1" class="num"></label>
+        <label>持ち点 <input id="points" type="number" step="100" placeholder="例: 25000" class="num-wide"> 点</label>
+      </div>
+    </div>
     <div class="opts">
       <label>牌の高さ <input id="height" type="number" min="30" max="600" step="10" value="50"> px</label>
       <label>背景
@@ -98,13 +114,19 @@
         </select>
         <input id="bgColor" type="color" value="#1b3a5c" hidden>
       </label>
-      <label>暗槓の裏の色
+      <label>牌の背の色
         <select id="back">
           <option value="yellow">黄</option>
+          <option value="orange">橙</option>
           <option value="blue">紺</option>
           <option value="green">緑</option>
         </select>
       </label>
+    </div>
+    <div class="opts">
+      <label>画像サイズ 横 <input id="outW" type="number" min="50" max="4000" step="10" class="num-wide" placeholder="自動"> px</label>
+      <label>縦 <input id="outH" type="number" min="50" max="4000" step="10" class="num-wide" placeholder="自動"> px</label>
+      <span class="hint">空欄なら自動（牌の高さで決まる）。両方入れると余白を足してその大きさに合わせます</span>
     </div>
   </section>
 
@@ -173,7 +195,7 @@ const C = {
   face: '#ffffff',
   edge: '#2a2a2a',
 };
-const BACK_COLORS = { yellow: '#efb434', blue: '#1f3a8a', green: '#1e6b4a' };
+const BACK_COLORS = { yellow: '#efb434', orange: '#ec8a1e', blue: '#1f3a8a', green: '#1e6b4a' };
 
 // ---------- 特殊牌の色（青5p・金5s・虹5m など） ----------
 // 表記では牌の前に色の漢字を付ける（例: 青5p 銀5s 虹5m）。牌の図柄と文字をすべてその色1色にそろえる。
@@ -557,7 +579,11 @@ function sortHand(hand) {
 //   'stack' 最初の副露は手牌と同じ段の右端、2つ目以降はその上に積む（右端をそろえる）
 //   'above' 副露をすべて手牌の上の段に積む（最初の副露がいちばん下）。いちばん横幅が狭い
 // stackFrom: 'auto' のとき積み始める枚数（既定 1 = 常に積む。2026-11-29 オーナー指示）。0 にすると積まない
-function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true, stackFrom = 1, layout = 'auto' } = {}) {
+// info: 牌姿の上に出す情報（すべて省略可）
+//   dora: ドラ表示牌の表記（例 '3p'、槓ドラがあれば '3p7s'）→ 王牌7枚の3枚目から表向きで並べる
+//   round: 場風（'東' など）/ roundNo: 局（1〜4）/ seat: 自風（'東' など）/ turn: 巡目 / points: 持ち点
+// outW / outH: 書き出す画像の横・縦（px）。片方だけなら縦横比を保って合わせる。両方なら余白を足して合わせる
+function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true, stackFrom = 1, layout = 'auto', info = {}, outW = 0, outH = 0 } = {}) {
   const parsed = parseNotation(str);
   const { calls, draw } = parsed;
   const hand = sort ? sortHand(parsed.hand) : parsed.hand;
@@ -621,14 +647,89 @@ function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true,
       });
     }
   }
+  // ---------- 上の情報欄（ドラ表示・局・風・巡目・持ち点） ----------
+  const handW = right, handH = -top;
+  const header = headerSVG(info, { back, bg });
+  const gap = header ? H * 0.5 : 0;
+  const contentW = Math.max(handW, header ? header.w : 0);
+  const contentH = (header ? header.h + gap : 0) + handH;
+  let body = (header ? header.svg : '') + `<g transform="translate(0 ${header ? header.h + gap : 0})">${g}</g>`;
+
+  // ---------- 全体の大きさ ----------
   const pad = 30;
-  const vbW = right + pad * 2, vbH = -top + pad * 2 + 10;
-  const scale = height / H;
-  const pxW = Math.ceil(vbW * scale), pxH = Math.ceil(vbH * scale);
+  let vbW = contentW + pad * 2, vbH = contentH + pad * 2 + 10;
+  let ox = pad, oy = pad;
+  let pxW, pxH;
+  if (outW > 0 && outH > 0) {
+    // 縦横とも指定: 中身を縮小・拡大して収め、足りない方向に余白（背景）を足して中央に置く
+    const target = outW / outH;
+    if (vbW / vbH < target) { const nw = vbH * target; ox += (nw - vbW) / 2; vbW = nw; }
+    else { const nh = vbW / target; oy += (nh - vbH) / 2; vbH = nh; }
+    pxW = Math.round(outW); pxH = Math.round(outH);
+  } else if (outW > 0) {
+    pxW = Math.round(outW); pxH = Math.round((vbH * outW) / vbW);
+  } else if (outH > 0) {
+    pxH = Math.round(outH); pxW = Math.round((vbW * outH) / vbH);
+  } else {
+    const scale = height / H;
+    pxW = Math.ceil(vbW * scale); pxH = Math.ceil(vbH * scale);
+  }
   const bgRect = bg === 'none' ? '' : `<rect width="${vbW}" height="${vbH}" fill="${bg === 'felt' ? '#2f6b45' : bg}"/>`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pxW}" height="${pxH}" viewBox="0 0 ${vbW} ${vbH}">${bgRect}<g transform="translate(${pad} ${pad})">${g}</g></svg>`;
-  // vbW: 牌1枚の幅を 300 とした座標系での全体の幅
-  return { svg, width: pxW, height: pxH, vbW, count, layout: mode, calls: calls.length };
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pxW}" height="${pxH}" viewBox="0 0 ${vbW} ${vbH}">${bgRect}<g transform="translate(${ox} ${oy})">${body}</g></svg>`;
+  // vbW / vbH: 牌1枚の幅を 300 とした座標系での全体の大きさ
+  return { svg, width: pxW, height: pxH, vbW, vbH, count, layout: mode, calls: calls.length };
+}
+
+// ---------- 情報欄 ----------
+const WINDS = ['東', '南', '西', '北'];
+const TEXT_FONT = "'Hiragino Sans','Hiragino Kaku Gothic ProN','Yu Gothic UI','Yu Gothic','Noto Sans JP','Meiryo',sans-serif";
+// 背景に合わせて文字色を決める（卓の緑・暗い色 → 白、明るい色・透過 → 黒）
+function textColor(bg) {
+  if (bg === 'felt') return '#ffffff';
+  if (bg === 'none') return '#1d1d1d';
+  const m = /^#?([0-9a-f]{6})$/i.exec(bg || '');
+  if (!m) return '#1d1d1d';
+  const n = parseInt(m[1], 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum < 0.55 ? '#ffffff' : '#1d1d1d';
+}
+const escapeXml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// 文字列のおおよその幅（全角 = 1字、半角 = 0.58字）
+const textWidth = (t, size) => [...t].reduce((n, c) => n + (/[ -~]/.test(c) ? 0.58 : 1), 0) * size;
+
+function headerSVG(info = {}, { back = 'yellow', bg = 'felt' } = {}) {
+  const W = TILE_W, H = TILE_H;
+  const { dora = '', round = '', roundNo = '', seat = '', turn = '', points = '' } = info || {};
+  // 1行目: 「東2局 東家 7巡目」 / 2行目: 「25,000点持ち」
+  const parts = [];
+  if (WINDS.includes(round)) parts.push(roundNo ? `${round}${roundNo}局` : `${round}場`);
+  else if (roundNo) parts.push(`${roundNo}局`);
+  if (WINDS.includes(seat)) parts.push(`${seat}家`);
+  if (turn !== '' && turn != null && Number(turn) > 0) parts.push(`${Number(turn)}巡目`);
+  const lines = [];
+  if (parts.length) lines.push(parts.join(' '));
+  if (points !== '' && points != null && !Number.isNaN(Number(points))) lines.push(`${Number(points).toLocaleString('en-US')}点持ち`);
+
+  // ドラ表示: 王牌7枚。3枚目から表向き（槓ドラがあれば4枚目以降も表向き）、ほかは裏向き
+  let wall = '', wallW = 0;
+  if (String(dora).trim()) {
+    const ind = parseNotation(String(dora).trim()).hand.map((t) => t.codes[0]);
+    if (!ind.length) throw new Error('ドラ表示牌を 3p のように入力してください');
+    if (ind.length > 5) throw new Error('ドラ表示牌は5枚までです');
+    for (let i = 0; i < 7; i++) {
+      const code = i >= 2 && i < 2 + ind.length ? ind[i - 2] : `back-${back}`;
+      wall += `<g transform="translate(${i * W} 0)">${tileInner(code)}</g>`;
+    }
+    wallW = W * 7;
+  }
+  if (!wall && !lines.length) return null;
+
+  const size = H * 0.3, color = textColor(bg);
+  const tx = wall ? wallW + W * 0.5 : 0;
+  const ys = lines.length === 1 ? [H * 0.62] : [H * 0.42, H * 0.86];
+  const text = lines.map((t, i) =>
+    `<text x="${tx}" y="${ys[i]}" font-family="${TEXT_FONT}" font-size="${size}" font-weight="500" fill="${color}">${escapeXml(t)}</text>`).join('');
+  const w = tx + Math.max(0, ...lines.map((t) => textWidth(t, size)));
+  return { svg: wall + text, w, h: H };
 }
 
 
@@ -644,7 +745,18 @@ function options() {
     height: Math.max(30, Math.min(600, Number($('height').value) || 50)),
     bg: bgSel === 'custom' ? $('bgColor').value : bgSel,
     back: $('back').value,
+    info: { dora: $('dora').value, round: $('round').value, roundNo: $('roundNo').value, seat: $('seat').value, turn: $('turn').value, points: $('points').value },
+    outW: Math.max(0, Math.min(4000, Number($('outW').value) || 0)),
+    outH: Math.max(0, Math.min(4000, Number($('outH').value) || 0)),
   };
+}
+// 情報欄・画像サイズ・背景などの設定は、次に開いたときも残す
+const SETTINGS_KEY = 'mahjong-hand-settings';
+const SETTING_IDS = ['height', 'bg', 'bgColor', 'back', 'dora', 'round', 'roundNo', 'seat', 'turn', 'points', 'outW', 'outH'];
+function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(SETTING_IDS.map((id) => [id, $(id).value])))); } catch { /* 無視 */ } }
+function loadSettings() {
+  try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; for (const id of SETTING_IDS) if (v[id] != null) $(id).value = v[id]; } catch { /* 無視 */ }
+  $('bgColor').hidden = $('bg').value !== 'custom';
 }
 
 // 画面上の牌の大きさは、枚数に関係なく固定する（PC 24px / スマホ 22px）。
@@ -666,9 +778,11 @@ function render() {
   $('exampleLabel').hidden = !empty;
   for (const id of ['savePng', 'copyPng', 'saveSvg']) $(id).disabled = empty;
   if (empty) {
-    // 入力が空のときは、例の牌姿を薄く表示する（保存はできない）
-    showPreview(handSVG(EXAMPLE, options()));
-    $('err').textContent = ''; current = null; return;
+    // 入力が空のときは、例の牌姿を表示する（保存はできない）。情報欄の入力も反映する
+    current = null;
+    try { showPreview(handSVG(EXAMPLE, options())); $('err').textContent = ''; }
+    catch (e) { $('err').textContent = 'エラー: ' + e.message; }
+    return;
   }
   try {
     const r = handSVG(text, options());
@@ -689,7 +803,8 @@ function fileBase() {
 }
 
 // 高解像度で PNG にする（2倍で描いて、見た目の大きさの2倍のピクセル数にする）
-function toPngBlob(scale = 2) {
+// 画像サイズ（横・縦）を指定したときはその大きさちょうど、指定がなければ表示の2倍の解像度で作る
+function toPngBlob(scale = options().outW || options().outH ? 1 : 2) {
   return new Promise((resolve, reject) => {
     if (!current) return reject(new Error('先に表記を入力してください'));
     const img = new Image();
@@ -715,7 +830,7 @@ function download(blob, name) {
 
 $('savePng').onclick = async () => {
   addHistory(input.value);
-  try { download(await toPngBlob(), fileBase() + '.png'); $('msg').textContent = 'PNG を保存しました（表示の2倍の解像度）'; }
+  try { download(await toPngBlob(), fileBase() + '.png'); $('msg').textContent = `PNG を保存しました（${current.width * (options().outW || options().outH ? 1 : 2)}×${current.height * (options().outW || options().outH ? 1 : 2)}px）`; }
   catch (e) { $('msg').textContent = e.message; }
 };
 $('saveSvg').onclick = () => {
@@ -742,10 +857,12 @@ function fromHash() {
   if (h) { input.value = h; caretPos = null; render(); }
 }
 window.addEventListener('hashchange', fromHash);
-['height', 'bg', 'back', 'bgColor'].forEach((id) => $(id).addEventListener('input', () => {
+SETTING_IDS.forEach((id) => $(id).addEventListener('input', () => {
   $('bgColor').hidden = $('bg').value !== 'custom';
+  saveSettings();
   render();
 }));
+loadSettings();
 
 // ---------- 履歴（最大3件。ブラウザに保存され、次に開いたときも残る） ----------
 const HISTORY_KEY = 'mahjong-hand-history';
