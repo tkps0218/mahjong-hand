@@ -20,7 +20,11 @@
   .err { color: #b3261e; font-size: 14px; min-height: 20px; margin-top: 6px; }
   .opts { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 10px; font-size: 14px; }
   .opts select, .opts input[type=number] { font-size: 14px; padding: 4px 6px; }
-  #preview { overflow-x: auto; padding: 8px 0; min-height: 80px; }
+  .preview-wrap { margin-top: 10px; }
+  #preview { overflow-x: auto; padding: 4px 0; min-height: 40px; }
+  #preview.example { opacity: 0.45; }
+  .example-label { font-size: 12px; color: #9aa29c; margin-bottom: 2px; }
+  button:disabled { opacity: 0.45; cursor: default; }
   #preview svg { display: block; max-width: 100%; height: auto; }
   .checker { background-image: linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%); background-size: 16px 16px; background-position: 0 0,0 8px,8px -8px,-8px 0; }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -73,6 +77,16 @@
     <input id="notation" type="text" autocomplete="off" spellcheck="false" value="" placeholder="例: 34青57m4虹5p24銀5金57s東白ツモ東">
     <div class="err" id="err"></div>
     <div class="history" id="history" hidden></div>
+    <div class="preview-wrap">
+      <div class="example-label" id="exampleLabel" hidden>例の表示（入力すると消えます）</div>
+      <div id="preview"></div>
+    </div>
+    <div class="btns">
+      <button class="primary" id="savePng">PNG で保存</button>
+      <button id="copyPng">画像をコピー</button>
+      <button id="saveSvg">SVG で保存</button>
+      <span class="msg" id="msg"></span>
+    </div>
     <div class="opts">
       <label>牌の高さ <input id="height" type="number" min="30" max="600" step="10" value="50"> px</label>
       <label>背景
@@ -91,16 +105,6 @@
           <option value="green">緑</option>
         </select>
       </label>
-    </div>
-  </section>
-
-  <section class="card">
-    <div id="preview"></div>
-    <div class="btns">
-      <button class="primary" id="savePng">PNG で保存</button>
-      <button id="copyPng">画像をコピー</button>
-      <button id="saveSvg">SVG で保存</button>
-      <span class="msg" id="msg"></span>
     </div>
   </section>
 
@@ -490,9 +494,29 @@ function parseNotation(str) {
   return { hand, calls, draw };
 }
 
+// ---------- 理牌（手牌の並べ替え） ----------
+// 萬子 → 筒子 → 索子 → 字牌、各色は数字の小さい順。5 は「普通の5 → 赤5 → 色付きの5」の順。
+// 入力した順番に関係なく、常にこの順で並べる（ツモ牌・副露は並べ替えない）。
+const SUIT_ORDER = { m: 0, p: 1, s: 2, z: 3 };
+function tileSortKey(code) {
+  const [base, color] = code.split('@');
+  const d = Number(base[0]);
+  const num = d === 0 ? 5 : d;
+  const variant = color ? 2 : d === 0 ? 1 : 0;
+  return SUIT_ORDER[base[1]] * 1000 + num * 10 + variant;
+}
+function sortHand(hand) {
+  return hand.map((t, i) => ({ t, i, k: tileSortKey(t.codes[0]) }))
+    .sort((a, b) => a.k - b.k || a.i - b.i)
+    .map((o) => o.t);
+}
+
 // ---------- レイアウト ----------
-function handSVG(str, { height = 120, bg = 'felt', back = 'yellow' } = {}) {
-  const { hand, calls, draw } = parseNotation(str);
+// sort: true なら手牌を理牌して並べる（既定）。false なら書いた順のまま
+function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true } = {}) {
+  const parsed = parseNotation(str);
+  const { calls, draw } = parsed;
+  const hand = sort ? sortHand(parsed.hand) : parsed.hand;
   const W = TILE_W, H = TILE_H;
   const items = [];
   let x = 0;
@@ -529,6 +553,7 @@ function handSVG(str, { height = 120, bg = 'felt', back = 'yellow' } = {}) {
 // ---------- 画面の処理 ----------
 const $ = (id) => document.getElementById(id);
 const input = $('notation');
+const EXAMPLE = '34青57m4虹5p24銀5金57s東白ツモ東';
 let current = null; // { svg, width, height }
 
 function options() {
@@ -543,7 +568,15 @@ function options() {
 function render() {
   const text = input.value.trim();
   $('msg').textContent = '';
-  if (!text) { $('preview').innerHTML = ''; $('err').textContent = ''; current = null; return; }
+  const empty = !text;
+  $('preview').classList.toggle('example', empty);
+  $('exampleLabel').hidden = !empty;
+  for (const id of ['savePng', 'copyPng', 'saveSvg']) $(id).disabled = empty;
+  if (empty) {
+    // 入力が空のときは、例の牌姿を薄く表示する（保存はできない）
+    $('preview').innerHTML = handSVG(EXAMPLE, options()).svg;
+    $('err').textContent = ''; current = null; return;
+  }
   try {
     current = handSVG(text, options());
     $('preview').innerHTML = current.svg;
