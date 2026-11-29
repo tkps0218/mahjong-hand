@@ -88,7 +88,6 @@
     </div>
     <div class="btns">
       <button class="primary" id="savePhoto">写真に保存</button>
-      <button id="savePng">PNG で保存</button>
       <button id="copyPng">画像をコピー</button>
       <span class="msg" id="msg"></span>
     </div>
@@ -775,7 +774,7 @@ function render() {
   const empty = !text;
   $('preview').classList.toggle('example', empty);
   $('exampleLabel').hidden = !empty;
-  for (const id of ['savePhoto', 'savePng', 'copyPng']) $(id).disabled = empty;
+  for (const id of ['savePhoto', 'copyPng']) $(id).disabled = empty;
   if (empty) {
     // 入力が空のときは、例の牌姿を表示する（保存はできない）。情報欄の入力も反映する
     current = null;
@@ -802,16 +801,23 @@ function fileBase() {
   return '牌姿_' + (t || 'hand');
 }
 
-// 高解像度で PNG にする（2倍で描いて、見た目の大きさの2倍のピクセル数にする）
-// 画像サイズ（横・縦）を指定したときはその大きさちょうど、指定がなければ表示の2倍の解像度で作る
-function toPngBlob(scale = options().outW || options().outH ? 1 : 2) {
+// 保存する PNG の倍率。画像サイズ（横・縦）を指定したときはその大きさちょうど（1倍）。
+// 指定がなければ高画質（牌1枚の高さ 250px 相当 = 5倍）。ただし iPhone で作れる大きさ（一辺 4096px・約1600万画素）を超えないよう抑える
+function pngScale() {
+  if (!current) return 1;
+  const o = options();
+  if (o.outW || o.outH) return 1;
+  const w = current.width, h = current.height;
+  return Math.max(1, Math.min(5, 4096 / w, 4096 / h, Math.sqrt(16e6 / (w * h))));
+}
+function toPngBlob(scale = pngScale()) {
   return new Promise((resolve, reject) => {
     if (!current) return reject(new Error('先に表記を入力してください'));
     const img = new Image();
     const url = URL.createObjectURL(new Blob([current.svg], { type: 'image/svg+xml' }));
     img.onload = () => {
       const c = document.createElement('canvas');
-      c.width = current.width * scale; c.height = current.height * scale;
+      c.width = Math.round(current.width * scale); c.height = Math.round(current.height * scale);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
       c.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG の作成に失敗しました'))), 'image/png');
@@ -824,7 +830,12 @@ function toPngBlob(scale = options().outW || options().outH ? 1 : 2) {
 // 「写真に保存」用に、表示中の牌姿の PNG を先に作っておく。
 // iPhone の Safari は、ボタンを押してから時間がたつと共有メニューを開けないため（画像の作成を待たずに開く）
 let pngCache = { svg: null, blob: null };
+let prepareTimer = null;
 function preparePng() {
+  clearTimeout(prepareTimer);
+  prepareTimer = setTimeout(preparePngNow, 300);
+}
+function preparePngNow() {
   if (!current) return;
   const svg = current.svg;
   if (pngCache.svg === svg) return;
@@ -853,18 +864,7 @@ $('savePhoto').onclick = async () => {
   try { sharePhoto(await toPngBlob()); } catch (e) { $('msg').textContent = e.message; }
 };
 
-function download(blob, name) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 
-$('savePng').onclick = async () => {
-  addHistory(input.value);
-  try { download(await toPngBlob(), fileBase() + '.png'); $('msg').textContent = `PNG を保存しました（${current.width * (options().outW || options().outH ? 1 : 2)}×${current.height * (options().outW || options().outH ? 1 : 2)}px）`; }
-  catch (e) { $('msg').textContent = e.message; }
-};
 $('copyPng').onclick = async () => {
   addHistory(input.value);
   try {
@@ -917,9 +917,9 @@ function drawHistory() {
     tab.append(b, x); box.appendChild(tab);
   }
 }
-// 入力が止まって 1.5 秒たったら、Enter を押したら、保存・コピーしたら履歴に残す
+// 入力が止まって 5 秒たったら、Enter を押したら、保存・コピーしたら履歴に残す
 let historyTimer = null;
-input.addEventListener('input', () => { clearTimeout(historyTimer); historyTimer = setTimeout(() => addHistory(input.value), 1500); });
+input.addEventListener('input', () => { clearTimeout(historyTimer); historyTimer = setTimeout(() => addHistory(input.value), 5000); });
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(historyTimer); addHistory(input.value); } });
 
 // 牌のパレット
