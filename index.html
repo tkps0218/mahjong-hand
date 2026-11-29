@@ -645,27 +645,15 @@ function options() {
   };
 }
 
-// 画面上の牌の大きさは、枚数や画面幅に関係なく、牌1枚の幅 24px で固定する。
+// 画面上の牌の大きさは、枚数に関係なく固定する（PC 24px / スマホ 22px）。
 // 15枚以上（槓がある形）は、2つ目以降の副露を上に積んで横幅を抑える（hand.mjs の stackFrom）。
 const MAX_TILES = 18;
-const SCREEN_TILE_W = 24; // 画面上の牌1枚の幅（px）
-// 画面の枠に収まらないときだけ、副露を積んで横幅を抑える。
-// 通常（15枚以上は自動で積む）→ 2つ目以降を上に積む → 副露をすべて手牌の上の段へ、の順に試し、最初に収まるものを使う
-function fitHand(text) {
-  const box = $('preview').clientWidth || Infinity;
-  const px = (r) => (r.vbW / TILE_W) * SCREEN_TILE_W;
-  let best = null;
-  for (const layout of ['auto', 'stack', 'above']) {
-    const r = handSVG(text, { ...options(), layout });
-    if (px(r) <= box) return r;
-    if (!best || px(r) < px(best)) best = r;
-  }
-  return best; // どれも収まらなければ、いちばん幅の狭い形（枠の中で横にスクロール）
-}
+// 画面上の牌1枚の幅（px）。PC・タブレットは 24px、スマホ（画面幅 520px 以下）は 22px
+const screenTileW = () => (window.matchMedia('(max-width: 520px)').matches ? 22 : 24);
 function showPreview(r) {
   $('preview').innerHTML = r.svg;
   const svg = $('preview').querySelector('svg');
-  svg.style.width = `${(r.vbW / TILE_W) * SCREEN_TILE_W}px`;
+  svg.style.width = `${(r.vbW / TILE_W) * screenTileW()}px`;
 }
 
 function render() {
@@ -677,11 +665,11 @@ function render() {
   for (const id of ['savePng', 'copyPng', 'saveSvg']) $(id).disabled = empty;
   if (empty) {
     // 入力が空のときは、例の牌姿を薄く表示する（保存はできない）
-    showPreview(fitHand(EXAMPLE));
+    showPreview(handSVG(EXAMPLE, options()));
     $('err').textContent = ''; current = null; return;
   }
   try {
-    const r = fitHand(text);
+    const r = handSVG(text, options());
     if (r.count > MAX_TILES) throw new Error(`牌は ${MAX_TILES} 枚までです（いま ${r.count} 枚）`);
     current = r;
     showPreview(r);
@@ -742,7 +730,7 @@ $('copyPng').onclick = async () => {
   } catch (e) { $('msg').textContent = 'コピーできませんでした（ブラウザが対応していない可能性があります）。PNG で保存を使ってください'; }
 };
 
-// 画面の向きや幅が変わったら並べ方を選び直す
+// 画面の向きや幅が変わったら描き直す（スマホ / PC で牌の大きさが変わるため）
 let resizeTimer = null;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
 input.addEventListener('input', () => { render(); history.replaceState(null, '', '#' + encodeURIComponent(input.value)); });
