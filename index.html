@@ -11,11 +11,12 @@
   body { margin: 0; font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", sans-serif; color: var(--ink); background: var(--bg); }
   main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 48px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
-  .lead { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
-  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .lead { color: var(--muted); margin: 0 0 20px; font-size: 14px; overflow-wrap: anywhere; }
+  .card { min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
   label.title { display: block; font-weight: 600; font-size: 14px; margin-bottom: 8px; }
   #notation { width: 100%; font-size: 22px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 8px; font-family: Consolas, "BIZ UDGothic", monospace; }
   #notation:focus { outline: none; border-color: var(--accent); }
+  #notation::placeholder { color: #c9cec9; opacity: 1; }
   .err { color: #b3261e; font-size: 14px; min-height: 20px; margin-top: 6px; }
   .opts { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 10px; font-size: 14px; }
   .opts select, .opts input[type=number] { font-size: 14px; padding: 4px 6px; }
@@ -29,7 +30,7 @@
   .msg { font-size: 13px; color: var(--muted); margin-left: 4px; align-self: center; }
   .palette { display: flex; flex-direction: column; gap: 6px; }
   /* 牌ボタンは種類ごとに必ず1列。ラベル + 10枚分の列で、画面幅に合わせて牌が縮む（PC では最大 40px） */
-  .row { display: grid; grid-template-columns: 40px repeat(10, minmax(0, 40px)); gap: 4px; align-items: center; }
+  .row { display: grid; grid-template-columns: 40px repeat(10, minmax(0, 1fr)); gap: 4px; align-items: center; width: 100%; max-width: 480px; }
   .row .lbl { font-size: 12px; color: var(--muted); white-space: nowrap; }
   /* iPhone の Safari 対策: ボタンの標準の見た目を消し、牌の縦横比（3:4）を固定する */
   .tile-btn { -webkit-appearance: none; appearance: none; display: block; margin: 0; padding: 0; border: none; border-radius: 0; background: none; width: 100%; min-width: 0; line-height: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -45,7 +46,8 @@
   .colors button { padding: 4px 10px; }
   .colors button.on { outline: 2px solid var(--accent); }
   details summary { cursor: pointer; font-weight: 600; font-size: 14px; }
-  table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+  .table-wrap { overflow-x: auto; max-width: 100%; }
+  table { border-collapse: collapse; font-size: 14px; margin-top: 8px; width: 100%; }
   td, th { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
   th { background: #f0f2ef; }
   code { font-family: Consolas, monospace; background: #f0f2ef; padding: 1px 4px; border-radius: 4px; }
@@ -64,11 +66,11 @@
 <body>
 <main>
   <h1>牌姿メーカー</h1>
-  <p class="lead">表記を入力すると、その通りに牌姿の画像を作ります。例: <code>111s456p</code> = 1索1索1索 4筒5筒6筒</p>
+  <p class="lead">表記を入力すると、その通りに牌姿の画像を作ります。例: <code>34青57m4虹5p24銀5金57s東白ツモ東</code></p>
 
   <section class="card">
     <label class="title" for="notation">牌姿の表記</label>
-    <input id="notation" type="text" autocomplete="off" spellcheck="false" value="" placeholder="例: 111s456p">
+    <input id="notation" type="text" autocomplete="off" spellcheck="false" value="" placeholder="例: 34青57m4虹5p24銀5金57s東白ツモ東">
     <div class="err" id="err"></div>
     <div class="history" id="history" hidden></div>
     <div class="opts">
@@ -117,7 +119,7 @@
   <section class="card">
     <details>
       <summary>表記のルール</summary>
-      <table>
+      <div class="table-wrap"><table>
         <tr><th>書き方</th><th>意味</th><th>例</th></tr>
         <tr><td><code>m</code> <code>p</code> <code>s</code></td><td>萬子・筒子・索子。数字の後ろに付ける。同じ種類はまとめて書ける</td><td><code>123m</code> <code>111s456p</code></td></tr>
         <tr><td><code>1z</code>〜<code>7z</code> / 漢字</td><td>東 南 西 北 白 發 中</td><td><code>11z</code> = <code>東東</code></td></tr>
@@ -128,7 +130,7 @@
         <tr><td><code>(55)</code></td><td>加槓（横向きを2枚重ねる）</td><td><code>5(55)5p</code></td></tr>
         <tr><td><code>[ ]</code></td><td>暗槓（両端が裏向き）</td><td><code>[5555s]</code></td></tr>
         <tr><td><code>ツモ:</code> / <code>ロン:</code></td><td>ツモ牌・和了牌（少し離して置く）</td><td><code>ツモ:1z</code></td></tr>
-      </table>
+      </table></div>
       <p style="font-size:13px;color:var(--muted)">副露は鳴いた順に左から書きます。画像では最初に鳴いたものが一番右に来ます（実際の卓と同じ）。</p>
     </details>
   </section>
@@ -476,7 +478,7 @@ function parseGroup(token) {
 }
 
 function parseNotation(str) {
-  const s = str.replace(/(手牌|副露)[:：]/g, ' ').replace(/(ツモ|ロン)[:：]\s*/g, ' $1:');
+  const s = str.replace(/(手牌|副露)[:：]/g, ' ').replace(/(ツモ|ロン)[:：]?\s*/g, ' $1:'); // 「ツモ東」「ツモ: 東」どちらも可
   const hand = [], calls = [];
   let draw = null;
   for (const tok of s.split(/\s+/).filter(Boolean)) {
