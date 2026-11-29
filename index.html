@@ -549,16 +549,22 @@ function sortHand(hand) {
 
 // ---------- レイアウト ----------
 // sort: true なら手牌を理牌して並べる（既定）。false なら書いた順のまま
-// stackFrom: 牌がこの枚数以上のとき、2つ目以降の副露を最初の副露の上に積む（横に長くなりすぎないように）。
-//            最初の副露は通常どおり手牌と同じ段の一番右。0 にすると積まない
-function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true, stackFrom = 15 } = {}) {
+// layout: 副露の並べ方
+//   'auto'  （既定）牌が stackFrom 枚以上なら 'stack'、それ以外は 'row'
+//   'row'   手牌の右に横1列（最初に鳴いたものが一番右）
+//   'stack' 最初の副露は手牌と同じ段の右端、2つ目以降はその上に積む（右端をそろえる）
+//   'above' 副露をすべて手牌の上の段に積む（最初の副露がいちばん下）。いちばん横幅が狭い
+// stackFrom: 'auto' のとき積み始める枚数（15）。0 にすると積まない
+function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true, stackFrom = 15, layout = 'auto' } = {}) {
   const parsed = parseNotation(str);
   const { calls, draw } = parsed;
   const hand = sort ? sortHand(parsed.hand) : parsed.hand;
   const W = TILE_W, H = TILE_H;
   // count: 牌の枚数（手牌 + ツモ + 副露。加槓・暗槓は4枚と数える）
   const count = hand.length + (draw ? draw.length : 0) + calls.reduce((n, g) => n + g.reduce((m, t) => m + t.codes.length, 0), 0);
-  const stack = stackFrom > 0 && count >= stackFrom && calls.length > 1;
+  let mode = layout === 'auto' ? (stackFrom > 0 && count >= stackFrom ? 'stack' : 'row') : layout;
+  if (!calls.length) mode = 'row';
+  if (mode === 'stack' && calls.length < 2) mode = 'row'; // 副露が1つなら積んでも幅は変わらない
 
   // 各牌の位置: x = 左端、bottom = 下端の y（基準の段の下端を 0 とし、上はマイナス）
   const items = [];
@@ -571,11 +577,11 @@ function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true,
   hand.forEach((t) => put(t));
   if (draw) { x += W * 0.4; draw.forEach((t) => put(t)); }
   let right;
-  if (!stack) {
+  if (mode === 'row') {
     // 副露: 実際の卓と同じく、最初に鳴いたものを一番右に置く
     [...calls].reverse().forEach((g, i) => { x += i === 0 ? W * 0.6 : W * 0.25; g.forEach((t) => put(t)); });
     right = x;
-  } else {
+  } else if (mode === 'stack') {
     // 副露を縦に積む: 最初の副露は手牌と同じ段、2つ目以降はその上へ。右端をそろえる
     const colLeft = x + W * 0.6;
     const colW = Math.max(...calls.map(groupW));
@@ -586,6 +592,16 @@ function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true,
       g.forEach((t) => put(t, bottom));
     });
     right = colLeft + colW;
+  } else {
+    // 'above': 手牌（とツモ）の段の上に、副露を積む。右端は手牌の右端にそろえる
+    const colW = Math.max(...calls.map(groupW));
+    right = Math.max(x, colW);
+    let bottom = -H;
+    calls.forEach((g, i) => {
+      bottom -= W * 0.15 + (i > 0 ? groupH(calls[i - 1]) : 0);
+      x = right - groupW(g);
+      g.forEach((t) => put(t, bottom));
+    });
   }
   const top = Math.min(...items.map(({ t, bottom }) => bottom - tileH(t)));
 
@@ -610,7 +626,7 @@ function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true,
   const bgRect = bg === 'none' ? '' : `<rect width="${vbW}" height="${vbH}" fill="${bg === 'felt' ? '#2f6b45' : bg}"/>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pxW}" height="${pxH}" viewBox="0 0 ${vbW} ${vbH}">${bgRect}<g transform="translate(${pad} ${pad})">${g}</g></svg>`;
   // vbW: 牌1枚の幅を 300 とした座標系での全体の幅
-  return { svg, width: pxW, height: pxH, vbW, count, stacked: stack };
+  return { svg, width: pxW, height: pxH, vbW, count, layout: mode, calls: calls.length };
 }
 
 
@@ -633,6 +649,19 @@ function options() {
 // 15枚以上（槓がある形）は、2つ目以降の副露を上に積んで横幅を抑える（hand.mjs の stackFrom）。
 const MAX_TILES = 18;
 const SCREEN_TILE_W = 24; // 画面上の牌1枚の幅（px）
+// 画面の枠に収まらないときだけ、副露を積んで横幅を抑える。
+// 通常（15枚以上は自動で積む）→ 2つ目以降を上に積む → 副露をすべて手牌の上の段へ、の順に試し、最初に収まるものを使う
+function fitHand(text) {
+  const box = $('preview').clientWidth || Infinity;
+  const px = (r) => (r.vbW / TILE_W) * SCREEN_TILE_W;
+  let best = null;
+  for (const layout of ['auto', 'stack', 'above']) {
+    const r = handSVG(text, { ...options(), layout });
+    if (px(r) <= box) return r;
+    if (!best || px(r) < px(best)) best = r;
+  }
+  return best; // どれも収まらなければ、いちばん幅の狭い形（枠の中で横にスクロール）
+}
 function showPreview(r) {
   $('preview').innerHTML = r.svg;
   const svg = $('preview').querySelector('svg');
@@ -648,11 +677,11 @@ function render() {
   for (const id of ['savePng', 'copyPng', 'saveSvg']) $(id).disabled = empty;
   if (empty) {
     // 入力が空のときは、例の牌姿を薄く表示する（保存はできない）
-    showPreview(handSVG(EXAMPLE, options()));
+    showPreview(fitHand(EXAMPLE));
     $('err').textContent = ''; current = null; return;
   }
   try {
-    const r = handSVG(text, options());
+    const r = fitHand(text);
     if (r.count > MAX_TILES) throw new Error(`牌は ${MAX_TILES} 枚までです（いま ${r.count} 枚）`);
     current = r;
     showPreview(r);
@@ -713,6 +742,9 @@ $('copyPng').onclick = async () => {
   } catch (e) { $('msg').textContent = 'コピーできませんでした（ブラウザが対応していない可能性があります）。PNG で保存を使ってください'; }
 };
 
+// 画面の向きや幅が変わったら並べ方を選び直す
+let resizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
 input.addEventListener('input', () => { render(); history.replaceState(null, '', '#' + encodeURIComponent(input.value)); });
 // URL の # 以降に表記があれば、それを表示する（例: 牌姿メーカー.html#111s456p）
 function fromHash() {
