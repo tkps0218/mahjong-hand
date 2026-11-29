@@ -40,7 +40,7 @@
   .tile-btn svg { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; }
   .row > * { min-width: 0; }
   @media (max-width: 520px) {
-    main { padding: 16px 10px 40px; }
+    main { padding: 14px 8px 40px; }
     .card { padding: 12px 10px; }
     .row { grid-template-columns: 30px repeat(10, minmax(0, 1fr)); gap: 3px; }
     .row .lbl { font-size: 11px; }
@@ -512,42 +512,68 @@ function sortHand(hand) {
 
 // ---------- レイアウト ----------
 // sort: true なら手牌を理牌して並べる（既定）。false なら書いた順のまま
-function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true } = {}) {
+// stackFrom: 牌がこの枚数以上のとき、2つ目以降の副露を最初の副露の上に積む（横に長くなりすぎないように）。
+//            最初の副露は通常どおり手牌と同じ段の一番右。0 にすると積まない
+function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true, stackFrom = 15 } = {}) {
   const parsed = parseNotation(str);
   const { calls, draw } = parsed;
   const hand = sort ? sortHand(parsed.hand) : parsed.hand;
   const W = TILE_W, H = TILE_H;
+  // count: 牌の枚数（手牌 + ツモ + 副露。加槓・暗槓は4枚と数える）
+  const count = hand.length + (draw ? draw.length : 0) + calls.reduce((n, g) => n + g.reduce((m, t) => m + t.codes.length, 0), 0);
+  const stack = stackFrom > 0 && count >= stackFrom && calls.length > 1;
+
+  // 各牌の位置: x = 左端、bottom = 下端の y（基準の段の下端を 0 とし、上はマイナス）
   const items = [];
+  const tileW = (t) => (t.side ? H : W);
+  const tileH = (t) => (t.side ? W * t.codes.length : H);
+  const groupW = (g) => g.reduce((n, t) => n + tileW(t), 0);
+  const groupH = (g) => Math.max(...g.map(tileH));
   let x = 0;
-  const put = (t) => { items.push({ x, t }); x += t.side ? H : W; };
-  hand.forEach(put);
-  if (draw) { x += W * 0.4; draw.forEach(put); }
-  // 副露: 実際の卓と同じく、最初に鳴いたものを一番右に置く
-  [...calls].reverse().forEach((g, i) => { x += i === 0 ? W * 0.6 : W * 0.25; g.forEach(put); });
-  const rowH = items.some((i) => i.t.stack) ? W * 2 : H;
+  const put = (t, bottom = 0) => { items.push({ x, t, bottom }); x += tileW(t); };
+  hand.forEach((t) => put(t));
+  if (draw) { x += W * 0.4; draw.forEach((t) => put(t)); }
+  let right;
+  if (!stack) {
+    // 副露: 実際の卓と同じく、最初に鳴いたものを一番右に置く
+    [...calls].reverse().forEach((g, i) => { x += i === 0 ? W * 0.6 : W * 0.25; g.forEach((t) => put(t)); });
+    right = x;
+  } else {
+    // 副露を縦に積む: 最初の副露は手牌と同じ段、2つ目以降はその上へ。右端をそろえる
+    const colLeft = x + W * 0.6;
+    const colW = Math.max(...calls.map(groupW));
+    let bottom = 0;
+    calls.forEach((g, i) => {
+      if (i > 0) bottom -= groupH(calls[i - 1]) + W * 0.15;
+      x = colLeft + colW - groupW(g);
+      g.forEach((t) => put(t, bottom));
+    });
+    right = colLeft + colW;
+  }
+  const top = Math.min(...items.map(({ t, bottom }) => bottom - tileH(t)));
 
   let g = '';
-  for (const { x: ix, t } of items) {
+  for (const { x: ix, t, bottom } of items) {
+    const by = bottom - top; // 上端を 0 にそろえた座標での下端
     if (!t.side) {
       const code = t.back ? `back-${back}` : t.codes[0];
-      g += `<g transform="translate(${ix} ${rowH - H})">${tileInner(code)}</g>`;
+      g += `<g transform="translate(${ix} ${by - H})">${tileInner(code)}</g>`;
     } else {
       // 横向き（左に90度回転）。下端をそろえ、加槓は上に重ねる
       t.codes.forEach((code, k) => {
-        const top = rowH - W * (k + 1);
-        g += `<g transform="translate(${ix} ${top + W}) rotate(-90)">${tileInner(code)}</g>`;
+        const tp = by - W * (k + 1);
+        g += `<g transform="translate(${ix} ${tp + W}) rotate(-90)">${tileInner(code)}</g>`;
       });
     }
   }
   const pad = 30;
-  const vbW = x + pad * 2, vbH = rowH + pad * 2 + 10;
+  const vbW = right + pad * 2, vbH = -top + pad * 2 + 10;
   const scale = height / H;
   const pxW = Math.ceil(vbW * scale), pxH = Math.ceil(vbH * scale);
   const bgRect = bg === 'none' ? '' : `<rect width="${vbW}" height="${vbH}" fill="${bg === 'felt' ? '#2f6b45' : bg}"/>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pxW}" height="${pxH}" viewBox="0 0 ${vbW} ${vbH}">${bgRect}<g transform="translate(${pad} ${pad})">${g}</g></svg>`;
-  // count: 牌の枚数（手牌 + ツモ + 副露。加槓・暗槓は4枚と数える）/ vbW: 牌の座標系での全体の幅
-  const count = hand.length + (draw ? draw.length : 0) + calls.reduce((n, g) => n + g.reduce((m, t) => m + t.codes.length, 0), 0);
-  return { svg, width: pxW, height: pxH, vbW, count };
+  // vbW: 牌1枚の幅を 300 とした座標系での全体の幅
+  return { svg, width: pxW, height: pxH, vbW, count, stacked: stack };
 }
 
 
@@ -566,14 +592,14 @@ function options() {
   };
 }
 
-// 画面上の牌の大きさは、枚数に関係なく固定する。
-// 18枚（4つ槓をした最も横に長い形）がちょうど枠に収まる大きさを基準に、全体の幅を割合で決める。
+// 画面上の牌の大きさは、枚数や画面幅に関係なく、牌1枚の幅 24px で固定する。
+// 15枚以上（槓がある形）は、2つ目以降の副露を上に積んで横幅を抑える（hand.mjs の stackFrom）。
 const MAX_TILES = 18;
-const FULL_WIDTH = 6400; // 18枚の牌姿の最大幅（牌1枚の幅 300 の座標系）
+const SCREEN_TILE_W = 24; // 画面上の牌1枚の幅（px）
 function showPreview(r) {
   $('preview').innerHTML = r.svg;
   const svg = $('preview').querySelector('svg');
-  svg.style.width = `${(r.vbW / FULL_WIDTH) * 100}%`;
+  svg.style.width = `${(r.vbW / TILE_W) * SCREEN_TILE_W}px`;
 }
 
 function render() {
