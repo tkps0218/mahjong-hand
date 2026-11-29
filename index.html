@@ -130,8 +130,9 @@
         <tr><td>色の漢字 + 牌</td><td>特殊牌（赤 青 緑 黄 橙 桃 紫 黒 金 銀 虹）。直後の1枚だけ色が変わる</td><td><code>青5p</code> <code>銀5s</code> <code>虹5m</code></td></tr>
         <tr><td>スペース</td><td>手牌と副露の区切り</td><td><code>123m (4)35s</code></td></tr>
         <tr><td><code>( )</code></td><td>鳴いた牌（横向き）。位置で鳴き元を表す（左=上家 / 中=対面 / 右=下家）</td><td><code>(4)35s</code> <code>5(5)5z</code> <code>55(5)p</code></td></tr>
-        <tr><td><code>(55)</code></td><td>加槓（横向きを2枚重ねる）</td><td><code>5(55)5p</code></td></tr>
-        <tr><td><code>[ ]</code></td><td>暗槓（両端が裏向き）</td><td><code>[5555s]</code></td></tr>
+        <tr><td><code>(55)</code></td><td>加槓（ポンした横向きの牌の上に1枚重ねる）</td><td><code>(55)55p</code> <code>5(55)5p</code> <code>55(55)p</code></td></tr>
+        <tr><td><code>(5)555m</code> など</td><td>大明槓。4枚書き、鳴いた牌を <code>( )</code> で囲む（左=上家 / 中=対面 / 右=下家）</td><td><code>(5)555m</code> <code>5(5)55m</code> <code>555(5)m</code></td></tr>
+        <tr><td>4枚 + <code>槓</code> / <code>[ ]</code></td><td>暗槓（両端が裏向き）</td><td><code>5555m槓</code> <code>[5555m]</code></td></tr>
         <tr><td><code>ツモ:</code> / <code>ロン:</code></td><td>ツモ牌・和了牌（少し離して置く）</td><td><code>ツモ:1z</code></td></tr>
       </table></div>
       <p style="font-size:13px;color:var(--muted)">副露は鳴いた順に左から書きます。画像では最初に鳴いたものが一番右に来ます（実際の卓と同じ）。</p>
@@ -480,8 +481,16 @@ function parseGroup(token) {
   return out;
 }
 
+// 暗槓は「5555m槓」とも書ける（[5555m] と同じ）。色付き牌（青5 など）や字牌の漢字（東東東東槓）も可
+const C_ = '[赤青緑黄橙桃紫黒金銀虹]?';
+const ANKAN_NUM = new RegExp(`((?:${C_}\\d){4}[mpsz])槓`, 'gu');
+const ANKAN_HONOR = new RegExp(`((?:${C_}[東南西北白發発中]){4})槓`, 'gu');
+
 function parseNotation(str) {
-  const s = str.replace(/(手牌|副露)[:：]/g, ' ').replace(/(ツモ|ロン)[:：]?\s*/g, ' $1:'); // 「ツモ東」「ツモ: 東」どちらも可
+  const s = str
+    .replace(ANKAN_NUM, ' [$1] ').replace(ANKAN_HONOR, ' [$1] ')
+    .replace(/(手牌|副露)[:：]/g, ' ').replace(/(ツモ|ロン)[:：]?\s*/g, ' $1:'); // 「ツモ東」「ツモ: 東」どちらも可
+  if (s.includes('槓')) throw new Error('暗槓は「5555m槓」のように、牌を4枚書いた後ろに「槓」を付けてください');
   const hand = [], calls = [];
   let draw = null;
   for (const tok of s.split(/\s+/).filter(Boolean)) {
