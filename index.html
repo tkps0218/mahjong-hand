@@ -101,7 +101,8 @@
         <label>巡目 <input id="turn" type="number" min="1" max="30" step="1" class="num"></label>
         <label>持ち点 <input id="points" type="number" step="100" placeholder="例: 25000" class="num-wide"> 点</label>
         <label>着順 <select id="rank"><option value="">なし</option><option value="1">1着</option><option value="2">2着</option><option value="3">3着</option><option value="4">4着</option></select></label>
-        <label>点差 <input id="diff" type="number" step="100" placeholder="例: 8000" class="num-wide"> 点</label>
+        <label>点差 <select id="diffTo"><option value="">相手なし</option><option value="1">1着と</option><option value="2">2着と</option><option value="3">3着と</option><option value="4">4着と</option></select>
+          <input id="diff" type="number" step="100" placeholder="例: 8000" class="num-wide"> 点</label>
       </div>
     </div>
     <div class="opts">
@@ -581,7 +582,7 @@ function sortHand(hand) {
 // stackFrom: 'auto' のとき積み始める枚数（既定 1 = 常に積む。2026-11-29 オーナー指示）。0 にすると積まない
 // info: 牌姿の上に出す情報（すべて省略可）
 //   dora: ドラ表示牌の表記（例 '3p'、槓ドラがあれば '3p7s'）→ 王牌7枚の3枚目から表向きで並べる
-//   round: 場風（'東' など）/ roundNo: 局（1〜4）/ seat: 自風（'東' など）/ turn: 巡目 / points: 持ち点 / rank: 着順（1〜4）/ diff: 点差
+//   round: 場風（'東' など）/ roundNo: 局（1〜4）/ seat: 自風（'東' など）/ turn: 巡目 / points: 持ち点 / rank: 着順（1〜4）/ diff: 点差 / diffTo: 点差の相手の着順（1〜4）
 // outW / outH: 書き出す画像の横・縦（px）。片方だけなら縦横比を保って合わせる。両方なら余白を足して合わせる
 function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true, stackFrom = 1, layout = 'auto', info = {}, outW = 0, outH = 0 } = {}) {
   const parsed = parseNotation(str);
@@ -710,7 +711,7 @@ const WALL_SCALE = 0.8;
 
 function headerSVG(info = {}, { back = 'yellow', bg = 'felt' } = {}) {
   const W = TILE_W, H = TILE_H;
-  const { dora = '', round = '', roundNo = '', seat = '', turn = '', points = '', rank = '', diff = '' } = info || {};
+  const { dora = '', round = '', roundNo = '', seat = '', turn = '', points = '', rank = '', diff = '', diffTo = '' } = info || {};
   // 1行目: 「東2局 東家 7巡目」 / 2行目: 「25,000点持ち」
   const parts = [];
   if (WINDS.includes(round)) parts.push(roundNo ? `${round}${roundNo}局` : `${round}場`);
@@ -719,12 +720,13 @@ function headerSVG(info = {}, { back = 'yellow', bg = 'felt' } = {}) {
   if (turn !== '' && turn != null && Number(turn) > 0) parts.push(`${Number(turn)}巡目`);
   const lines = [];
   if (parts.length) lines.push(parts.join(' '));
-  // 2行目: 「25,000点持ち 2着 点差8,000」（入力のあるものだけ）
+  // 2行目: 「25,000点持ち 2着 1着との点差8,000」（入力のあるものだけ。点差の相手がなければ「点差8,000」）
   const has = (v) => v !== '' && v != null && !Number.isNaN(Number(v));
   const line2 = [];
   if (has(points)) line2.push(`${Number(points).toLocaleString('en-US')}点持ち`);
   if (has(rank) && Number(rank) >= 1 && Number(rank) <= 4) line2.push(`${Number(rank)}着`);
-  if (has(diff)) line2.push(`点差${Number(diff).toLocaleString('en-US')}`);
+  const to = has(diffTo) && Number(diffTo) >= 1 && Number(diffTo) <= 4 ? `${Number(diffTo)}着との` : '';
+  if (has(diff)) line2.push(`${to}点差${Number(diff).toLocaleString('en-US')}`);
   if (line2.length) lines.push(line2.join(' '));
 
   // ドラ表示: 王牌7枚。3枚目から表向き（槓ドラがあれば4枚目以降も表向き）、ほかは裏向き
@@ -763,14 +765,14 @@ function options() {
     height: 50, // 画像サイズが自動のときの牌の高さ（保存する PNG はこの2倍 = 100px）
     bg: bgSel === 'custom' ? $('bgColor').value : bgSel,
     back: $('back').value,
-    info: { dora: $('dora').value, round: $('round').value, roundNo: $('roundNo').value, seat: $('seat').value, turn: $('turn').value, points: $('points').value, rank: $('rank').value, diff: $('diff').value },
+    info: { dora: $('dora').value, round: $('round').value, roundNo: $('roundNo').value, seat: $('seat').value, turn: $('turn').value, points: $('points').value, rank: $('rank').value, diffTo: $('diffTo').value, diff: $('diff').value },
     outW: Math.max(0, Math.min(4000, Number($('outW').value) || 0)),
     outH: Math.max(0, Math.min(4000, Number($('outH').value) || 0)),
   };
 }
 // 情報欄・画像サイズ・背景などの設定は、次に開いたときも残す
 const SETTINGS_KEY = 'mahjong-hand-settings';
-const SETTING_IDS = ['bg', 'bgColor', 'back', 'dora', 'round', 'roundNo', 'seat', 'turn', 'points', 'rank', 'diff', 'outW', 'outH'];
+const SETTING_IDS = ['bg', 'bgColor', 'back', 'dora', 'round', 'roundNo', 'seat', 'turn', 'points', 'rank', 'diffTo', 'diff', 'outW', 'outH'];
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(SETTING_IDS.map((id) => [id, $(id).value])))); } catch { /* 無視 */ } }
 function loadSettings() {
   try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; for (const id of SETTING_IDS) if (v[id] != null) $(id).value = v[id]; } catch { /* 無視 */ }
