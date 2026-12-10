@@ -100,6 +100,8 @@
         <label>自風 <select id="seat"><option value="">なし</option><option>東</option><option>南</option><option>西</option><option>北</option></select></label>
         <label>巡目 <input id="turn" type="number" min="1" max="30" step="1" class="num"></label>
         <label>持ち点 <input id="points" type="number" step="100" placeholder="例: 25000" class="num-wide"> 点</label>
+        <label>着順 <select id="rank"><option value="">なし</option><option value="1">1着</option><option value="2">2着</option><option value="3">3着</option><option value="4">4着</option></select></label>
+        <label>点差 <input id="diff" type="number" step="100" placeholder="例: 8000" class="num-wide"> 点</label>
       </div>
     </div>
     <div class="opts">
@@ -148,7 +150,7 @@
         <tr><td><code>m</code> <code>p</code> <code>s</code></td><td>萬子・筒子・索子。数字の後ろに付ける。同じ種類はまとめて書ける</td><td><code>123m</code> <code>111s456p</code></td></tr>
         <tr><td><code>1z</code>〜<code>7z</code> / 漢字</td><td>東 南 西 北 白 發 中</td><td><code>11z</code> = <code>東東</code></td></tr>
         <tr><td><code>0</code></td><td>赤5</td><td><code>406p</code></td></tr>
-        <tr><td>色の漢字 + 牌</td><td>特殊牌（赤 青 緑 黄 橙 桃 紫 黒 金 銀 虹）。直後の1枚だけ色が変わる</td><td><code>青5p</code> <code>銀5s</code> <code>虹5m</code></td></tr>
+        <tr><td>色の漢字 + 牌</td><td>牌色（赤 青 緑 黄 橙 桃 紫 黒 金 銀 虹）。直後の1枚だけ色が変わる</td><td><code>青5p</code> <code>銀5s</code> <code>虹5m</code></td></tr>
         <tr><td>スペース</td><td>手牌と副露の区切り</td><td><code>123m (4)35s</code></td></tr>
         <tr><td><code>( )</code></td><td>鳴いた牌（横向き）。位置で鳴き元を表す（左=上家 / 中=対面 / 右=下家）</td><td><code>(4)35s</code> <code>5(5)5z</code> <code>55(5)p</code></td></tr>
         <tr><td><code>(55)</code></td><td>加槓（ポンした横向きの牌の上に1枚重ねる）</td><td><code>(55)55p</code> <code>5(55)5p</code> <code>55(55)p</code></td></tr>
@@ -579,7 +581,7 @@ function sortHand(hand) {
 // stackFrom: 'auto' のとき積み始める枚数（既定 1 = 常に積む。2026-11-29 オーナー指示）。0 にすると積まない
 // info: 牌姿の上に出す情報（すべて省略可）
 //   dora: ドラ表示牌の表記（例 '3p'、槓ドラがあれば '3p7s'）→ 王牌7枚の3枚目から表向きで並べる
-//   round: 場風（'東' など）/ roundNo: 局（1〜4）/ seat: 自風（'東' など）/ turn: 巡目 / points: 持ち点
+//   round: 場風（'東' など）/ roundNo: 局（1〜4）/ seat: 自風（'東' など）/ turn: 巡目 / points: 持ち点 / rank: 着順（1〜4）/ diff: 点差
 // outW / outH: 書き出す画像の横・縦（px）。片方だけなら縦横比を保って合わせる。両方なら余白を足して合わせる
 function handSVG(str, { height = 120, bg = 'felt', back = 'yellow', sort = true, stackFrom = 1, layout = 'auto', info = {}, outW = 0, outH = 0 } = {}) {
   const parsed = parseNotation(str);
@@ -708,7 +710,7 @@ const WALL_SCALE = 0.8;
 
 function headerSVG(info = {}, { back = 'yellow', bg = 'felt' } = {}) {
   const W = TILE_W, H = TILE_H;
-  const { dora = '', round = '', roundNo = '', seat = '', turn = '', points = '' } = info || {};
+  const { dora = '', round = '', roundNo = '', seat = '', turn = '', points = '', rank = '', diff = '' } = info || {};
   // 1行目: 「東2局 東家 7巡目」 / 2行目: 「25,000点持ち」
   const parts = [];
   if (WINDS.includes(round)) parts.push(roundNo ? `${round}${roundNo}局` : `${round}場`);
@@ -717,7 +719,13 @@ function headerSVG(info = {}, { back = 'yellow', bg = 'felt' } = {}) {
   if (turn !== '' && turn != null && Number(turn) > 0) parts.push(`${Number(turn)}巡目`);
   const lines = [];
   if (parts.length) lines.push(parts.join(' '));
-  if (points !== '' && points != null && !Number.isNaN(Number(points))) lines.push(`${Number(points).toLocaleString('en-US')}点持ち`);
+  // 2行目: 「25,000点持ち 2着 点差8,000」（入力のあるものだけ）
+  const has = (v) => v !== '' && v != null && !Number.isNaN(Number(v));
+  const line2 = [];
+  if (has(points)) line2.push(`${Number(points).toLocaleString('en-US')}点持ち`);
+  if (has(rank) && Number(rank) >= 1 && Number(rank) <= 4) line2.push(`${Number(rank)}着`);
+  if (has(diff)) line2.push(`点差${Number(diff).toLocaleString('en-US')}`);
+  if (line2.length) lines.push(line2.join(' '));
 
   // ドラ表示: 王牌7枚。3枚目から表向き（槓ドラがあれば4枚目以降も表向き）、ほかは裏向き
   let wall = '', wallW = 0;
@@ -755,14 +763,14 @@ function options() {
     height: 50, // 画像サイズが自動のときの牌の高さ（保存する PNG はこの2倍 = 100px）
     bg: bgSel === 'custom' ? $('bgColor').value : bgSel,
     back: $('back').value,
-    info: { dora: $('dora').value, round: $('round').value, roundNo: $('roundNo').value, seat: $('seat').value, turn: $('turn').value, points: $('points').value },
+    info: { dora: $('dora').value, round: $('round').value, roundNo: $('roundNo').value, seat: $('seat').value, turn: $('turn').value, points: $('points').value, rank: $('rank').value, diff: $('diff').value },
     outW: Math.max(0, Math.min(4000, Number($('outW').value) || 0)),
     outH: Math.max(0, Math.min(4000, Number($('outH').value) || 0)),
   };
 }
 // 情報欄・画像サイズ・背景などの設定は、次に開いたときも残す
 const SETTINGS_KEY = 'mahjong-hand-settings';
-const SETTING_IDS = ['bg', 'bgColor', 'back', 'dora', 'round', 'roundNo', 'seat', 'turn', 'points', 'outW', 'outH'];
+const SETTING_IDS = ['bg', 'bgColor', 'back', 'dora', 'round', 'roundNo', 'seat', 'turn', 'points', 'rank', 'diff', 'outW', 'outH'];
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(SETTING_IDS.map((id) => [id, $(id).value])))); } catch { /* 無視 */ } }
 function loadSettings() {
   try { const v = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; for (const id of SETTING_IDS) if (v[id] != null) $(id).value = v[id]; } catch { /* 無視 */ }
@@ -935,7 +943,7 @@ input.addEventListener('input', () => { clearTimeout(historyTimer); historyTimer
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(historyTimer); addHistory(input.value); } });
 
 // 牌のパレット
-let pickColor = null; // 特殊色（漢字）
+let pickColor = null; // 牌色（漢字）
 // 入力位置: 入力欄を使っているときはカーソル位置、ボタンで足すときは前回足した位置（なければ末尾）
 let caretPos = null;
 input.addEventListener('blur', () => { caretPos = input.selectionStart; });
@@ -955,7 +963,7 @@ function miniTile(code) {
   return `<svg viewBox="0 0 ${TILE_W} ${TILE_H}" width="${TILE_W}" height="${TILE_H}" preserveAspectRatio="xMidYMid meet">${tileInner(code)}</svg>`;
 }
 const ROWS = [
-  // 赤5のボタンは置かない（特殊色の「赤」を選んでから 5 を押す）
+  // 赤5のボタンは置かない（牌色の「赤」を選んでから 5 を押す）
   ['萬子', 'm', [1, 2, 3, 4, 5, 6, 7, 8, 9]],
   ['筒子', 'p', [1, 2, 3, 4, 5, 6, 7, 8, 9]],
   ['索子', 's', [1, 2, 3, 4, 5, 6, 7, 8, 9]],
@@ -976,12 +984,12 @@ for (const [label, suit, nums] of ROWS) {
   }
   $('palette').appendChild(row);
 }
-// 特殊色の選択（次にクリックした1枚だけに付く）
+// 牌色の選択（次にクリックした1枚だけに付く）
 function setColor(k) {
   pickColor = k;
   for (const b of $('colors').querySelectorAll('button')) b.classList.toggle('on', b.dataset.k === (k || ''));
 }
-$('colors').innerHTML = '<span style="align-self:center">特殊色（次の1枚）:</span>';
+$('colors').innerHTML = '<span style="align-self:center">牌色（次の1枚）:</span>';
 // パレットに出す色は5色に絞る（表記ではほかの色も使える）
 for (const k of ['', '赤', '青', '銀', '金', '虹']) {
   const b = document.createElement('button'); b.dataset.k = k; b.textContent = k || 'なし';
