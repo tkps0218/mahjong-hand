@@ -22,7 +22,7 @@
   .opts { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-top: 10px; font-size: 14px; }
   .info-opts { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
   .sub-title { font-size: 12px; color: var(--muted); }
-  .opts input.num { width: 56px; } .opts input.num-wide { width: 84px; } .opts input.short-text { width: 90px; }
+  .opts input.num { width: 56px; } .opts input.num-wide { width: 100px; } .opts input.short-text { width: 90px; }
   .opts input, .opts select { font-size: 14px; padding: 4px 6px; }
   .hint { font-size: 12px; color: #9aa29c; }
   .opts select, .opts input[type=number] { font-size: 14px; padding: 4px 6px; }
@@ -99,6 +99,8 @@
         <label>局 <select id="roundNo"><option value="">なし</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
         <label>自風 <select id="seat"><option value="">なし</option><option>東</option><option>南</option><option>西</option><option>北</option></select></label>
         <label>巡目 <input id="turn" type="number" min="1" max="30" step="1" class="num"></label>
+      </div>
+      <div class="opts">
         <label>持ち点 <input id="points" type="number" step="100" placeholder="例: 25000" class="num-wide"> 点</label>
         <label>自分の着順 <select id="rank"><option value="">なし</option><option value="1">1着</option><option value="2">2着</option><option value="3">3着</option><option value="4">4着</option></select></label>
         <label>点差の相手 <select id="diffTo"><option value="">なし</option><option value="1">1着</option><option value="2">2着</option><option value="3">3着</option><option value="4">4着</option></select></label>
